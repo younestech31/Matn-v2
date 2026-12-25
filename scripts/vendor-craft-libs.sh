@@ -2,8 +2,9 @@
 # Rebuild the exact Craft-libs dependency closure used by the pinned WordCraft tree.
 #
 # This script vendors normal + build dependencies (not dev-dependencies),
-# creates the workspace root required by workspace-inherited manifests, and
-# rewrites Craft-libs Git dependencies to stable local paths.
+# including test/bench/example sources needed to keep explicit Cargo targets
+# parseable. Only build output is omitted; workspace metadata is recreated
+# from the pinned source and Git dependencies are rewritten to local paths.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -146,15 +147,15 @@ pathlib.Path(os.environ["PATCHDIRS"]).write_text("\n".join(patch_rows) + "\n")
 print(f"patch forks: {len(patch_rows)}")
 PY
 
-copy_stripped() {
+copy_crate_tree() {
   local src="$1"
   local dst="$2"
   mkdir -p "$dst"
   (
     cd "$src"
     find . \
-      \( -path './tests' -o -path './benches' -o -path './examples' -o -path './target' \) -prune \
-      -o -type f ! -name '*.snap' -print0
+      \( -path './target' \) -prune \
+      -o -type f -print0
   ) | while IFS= read -r -d '' file; do
     mkdir -p "$dst/$(dirname "$file")"
     cp "$src/$file" "$dst/$file"
@@ -165,14 +166,14 @@ echo ">> copying dependency crates into vendor/craft-libs/crates"
 mkdir -p "$CL_OUT/crates" "$CL_OUT/vendor"
 while IFS=$'\t' read -r name source_dir; do
   [ -n "$name" ] || continue
-  copy_stripped "$source_dir" "$CL_OUT/crates/$(basename "$source_dir")"
+  copy_crate_tree "$source_dir" "$CL_OUT/crates/$(basename "$source_dir")"
 done < "$CLOSURE"
 
 if [ -s "$PATCHDIRS" ]; then
   echo ">> copying Craft-libs patch forks"
   while IFS=$'\t' read -r name source_dir; do
     [ -n "$name" ] || continue
-    copy_stripped "$source_dir" "$CL_OUT/vendor/$name"
+    copy_crate_tree "$source_dir" "$CL_OUT/vendor/$name"
   done < "$PATCHDIRS"
 fi
 

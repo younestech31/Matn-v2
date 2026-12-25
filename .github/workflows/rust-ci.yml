@@ -109,6 +109,7 @@ jobs:
           test -f vendor/craft-libs/crates/docx/Cargo.toml
           test -f vendor/craft-libs/crates/codepage/Cargo.toml
           test -f vendor/craft-libs/crates/fonts-build/Cargo.toml
+          test -f vendor/craft-libs/crates/testkit/tests/log_foreign.rs
           test -f vendor/wordcraft/crates/ui-egui/../../../craft-libs/crates/fonts-build/Cargo.toml
           grep -Fq 'path = "../../../craft-libs/crates/fonts-build"' vendor/wordcraft/crates/ui-egui/Cargo.toml
       - name: Stage and commit any missing pinned vendor crates
