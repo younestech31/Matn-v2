@@ -174,15 +174,11 @@ copy_crate_tree() {
   local src="$1"
   local dst="$2"
   mkdir -p "$dst"
-  (
-    cd "$src"
-    find . \
-      \( -path './target' \) -prune \
-      -o -type f -print0
-  ) | while IFS= read -r -d '' file; do
-    mkdir -p "$dst/$(dirname "$file")"
-    cp "$src/$file" "$dst/$file"
-  done
+  # One recursive copy is substantially faster than spawning mkdir/cp for
+  # every source file across hundreds of vendored crates. Preserve test
+  # fixtures, examples, symlinks and permissions; drop only build output.
+  cp -a "$src"/. "$dst"/
+  find "$dst" -type d -name target -prune -exec rm -rf {} +
 }
 
 echo ">> copying dependency crates into vendor/craft-libs/crates"
