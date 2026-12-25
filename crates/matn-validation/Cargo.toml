@@ -9,4 +9,5 @@ description = "Validation gates + typed variable checks (port of validation.py +
 [dependencies]
 matn-arabic = { workspace = true }
 matn-authoring = { workspace = true }
+matn-domain = { workspace = true }
 matn-tokens = { workspace = true }

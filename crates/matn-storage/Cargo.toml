@@ -4,6 +4,8 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "SQLite storage layer: schema migrations, repositories, vault (design phase — rusqlite lands with the toolchain)"
+description = "SQLite storage layer: schema migrations, repositories, vault (rusqlite bundled)"
 
 [dependencies]
+matn-domain = { workspace = true }
+rusqlite = { version = "0.32", features = ["bundled"] }

@@ -11,6 +11,12 @@
 
 pub mod editor_ops;
 pub mod linguist_review;
+pub mod modele;
+
+pub use modele::{
+    create_label as modele_create_label, delete_blocked_message, duplicate_label, list_modeles, modele_clauses,
+    serialize_summary, update_label as modele_update_label, validate_modele_markdown, ModeleRow, ModeleSummary,
+};
 
 pub use linguist_review::{
     analyze as linguist_analyze, apply_suggestions, clean_spacing, dedup_prepositions, BoundRole, LinguistReport,

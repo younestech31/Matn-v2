@@ -647,6 +647,290 @@ pub fn draft_readiness_core(
     Readiness { ok: blocking.is_empty(), approvable, blocking, warnings, headline }
 }
 
+// ---------------------------------------------------------------------------
+// Live readiness checks (approval_service._readiness_checks, pure core)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadinessCheck {
+    pub code: String,
+    pub status: String, // ok | error | warning
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReadinessChecksCtx {
+    pub unfilled_variables: Vec<String>,
+    pub typed_errors: Vec<String>,
+    pub render_unresolved: Vec<String>,
+    pub render_empty: Vec<String>,
+    pub preamble_present: bool,
+    pub working_copy_verified: bool,
+    pub working_copy_reason: String,
+    pub missing_documents: Vec<String>,
+    pub bad_attachment_labels: Vec<String>,
+    pub revision_attested: bool,
+    pub revision_no: i64,
+}
+
+/// The five live pre-approval checks, each with its Arabic status message.
+pub fn readiness_checks_core(ctx: &ReadinessChecksCtx) -> Vec<ReadinessCheck> {
+    let mut checked: Vec<ReadinessCheck> = Vec::new();
+
+    if !ctx.unfilled_variables.is_empty() || !ctx.typed_errors.is_empty() {
+        let mut parts: Vec<String> = Vec::new();
+        if !ctx.unfilled_variables.is_empty() {
+            parts.push(format!("متغيرات غير معبّأة: {}", ctx.unfilled_variables.join("، ")));
+        }
+        if !ctx.typed_errors.is_empty() {
+            parts.push(format!("قيم لا تطابق نوعها: {}", ctx.typed_errors.join("، ")));
+        }
+        checked.push(ReadinessCheck { code: "variables".into(), status: "error".into(), message: parts.join("; ") });
+    } else {
+        checked.push(ReadinessCheck {
+            code: "variables".into(),
+            status: "ok".into(),
+            message: "كل المتغيرات معبّأة وصحيحة النوع".into(),
+        });
+    }
+
+    let mut render_parts: Vec<String> = Vec::new();
+    if !ctx.render_unresolved.is_empty() {
+        render_parts.push(format!("رموز قالب غير محلولة: {}", ctx.render_unresolved.join("، ")));
+    }
+    if !ctx.render_empty.is_empty() {
+        render_parts.push(format!("قيم فارغة في رموز إلزامية: {}", ctx.render_empty.join("، ")));
+    }
+    if ctx.preamble_present {
+        render_parts.push("نص قبل أول بند (#) — يُضاف في القالب".to_string());
+    }
+    let render_issue = render_parts.join("; ");
+    checked.push(ReadinessCheck {
+        code: "render".into(),
+        status: if render_issue.is_empty() { "ok".into() } else { "error".into() },
+        message: if render_issue.is_empty() {
+            "القالب يُصيَّر بلا رموز معلّقة".to_string()
+        } else {
+            render_issue
+        },
+    });
+
+    if ctx.working_copy_verified {
+        checked.push(ReadinessCheck {
+            code: "working_copy".into(),
+            status: "ok".into(),
+            message: "نسخة العمل محمَّلة ومطابقة لآخر تعديل".into(),
+        });
+    } else {
+        checked.push(ReadinessCheck {
+            code: "working_copy".into(),
+            status: "error".into(),
+            message: if ctx.working_copy_reason.is_empty() {
+                "نسخة العمل غير محمّلة".to_string()
+            } else {
+                ctx.working_copy_reason.clone()
+            },
+        });
+    }
+
+    let mut documents: Vec<String> = Vec::new();
+    if !ctx.missing_documents.is_empty() {
+        documents.push(format!("وثائق ناقصة (مطلوبة عند الفهرسة): {}", ctx.missing_documents.join("، ")));
+    }
+    if !ctx.bad_attachment_labels.is_empty() {
+        documents.push(format!("مرفقات غير سليمة: {}", ctx.bad_attachment_labels.join("، ")));
+    }
+    let documents_msg = documents.join("; ");
+    checked.push(ReadinessCheck {
+        code: "documents".into(),
+        status: if documents_msg.is_empty() { "ok".into() } else { "warning".into() },
+        message: if documents_msg.is_empty() {
+            "كل الوثائق المطلوبة مرفقة ببصمة".to_string()
+        } else {
+            documents_msg
+        },
+    });
+
+    if ctx.revision_attested {
+        checked.push(ReadinessCheck {
+            code: "attestation".into(),
+            status: "ok".into(),
+            message: format!("الإصدار {} معتمَد ومجمَّد", ctx.revision_no),
+        });
+    } else {
+        checked.push(ReadinessCheck {
+            code: "attestation".into(),
+            status: "warning".into(),
+            message: "الإصدار الحالي قيد التحرير ولم يُعتمَد بعد".into(),
+        });
+    }
+    checked
+}
+
+// ---------------------------------------------------------------------------
+// Approval queue (approval_service.approval_queue, pure core)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct QueueDepotFacts {
+    pub depot_id: i64,
+    pub state: String,
+    pub is_approved: bool,
+    pub has_draft: bool,
+    pub gate_ok: bool,
+    pub gate_reasons: Vec<String>,
+    /// variables/render checks in error (draft_errors in the reference).
+    pub has_draft_errors: bool,
+    pub wc_up_to_date: bool,
+    pub revision_no: i64,
+    pub warnings_count: usize,
+    pub received_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QueueRow {
+    pub depot_id: i64,
+    pub revision_no: i64,
+    pub approvable: bool,
+    pub needs_working_copy: bool,
+    pub blocking: Vec<String>,
+    pub warnings: usize,
+    pub received_at: String,
+}
+
+/// Drafted, unapproved depots with a draft, oldest first. Returns
+/// (rows, ready_count) mirroring the reference queue payload.
+pub fn approval_queue_core(facts: &[QueueDepotFacts]) -> (Vec<QueueRow>, usize) {
+    let drafted = matn_domain::lifecycle::State::Drafted.code();
+    let mut rows: Vec<QueueRow> = Vec::new();
+    for f in facts {
+        if f.state != drafted || f.is_approved || !f.has_draft {
+            continue;
+        }
+        rows.push(QueueRow {
+            depot_id: f.depot_id,
+            revision_no: f.revision_no,
+            approvable: f.gate_ok,
+            needs_working_copy: !f.has_draft_errors && !f.wc_up_to_date,
+            blocking: f.gate_reasons.clone(),
+            warnings: f.warnings_count,
+            received_at: f.received_at.clone(),
+        });
+    }
+    rows.sort_by(|a, b| a.received_at.cmp(&b.received_at).then_with(|| a.depot_id.cmp(&b.depot_id)));
+    let ready = rows.iter().filter(|r| r.approvable).count();
+    (rows, ready)
+}
+
+// ---------------------------------------------------------------------------
+// Working-copy status (draft_service.working_copy_status, pure core)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WorkingCopyRecordFacts {
+    pub draft_fingerprint: String,
+    pub file_sha256: String,
+    pub exists_on_disk: bool,
+    pub disk_sha256: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WorkingCopyFacts {
+    pub has_draft: bool,
+    /// Fingerprint of the current draft (computed by the caller).
+    pub current_fingerprint: String,
+    /// Fingerprint recorded on the draft row (0 or legacy) — "" when none.
+    pub recorded_fingerprint: String,
+    pub record: Option<WorkingCopyRecordFacts>,
+    /// A file sits at the expected path with no DB record (and no draft sha).
+    pub orphan_file_present: bool,
+    pub draft_has_wc_sha: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkingCopyStatusCore {
+    pub downloaded: bool,
+    pub up_to_date: bool,
+    pub stale: bool,
+    pub status: &'static str,
+    pub orphaned: bool,
+    pub externally_modified: bool,
+    pub reason: String,
+}
+
+/// Decision core of `working_copy_status`: status priority orphaned >
+/// not_created > externally_modified > missing > stale > up_to_date.
+pub fn working_copy_status_core(f: &WorkingCopyFacts) -> WorkingCopyStatusCore {
+    if !f.has_draft {
+        return WorkingCopyStatusCore {
+            downloaded: false,
+            up_to_date: false,
+            stale: false,
+            status: "not_created",
+            orphaned: false,
+            externally_modified: false,
+            reason: "لا توجد مسوّدة بعد".to_string(),
+        };
+    }
+
+    let orphaned = f.record.is_none() && !f.draft_has_wc_sha && f.orphan_file_present;
+    let mut externally_modified = orphaned;
+    if let Some(rec) = &f.record {
+        if rec.exists_on_disk && !rec.file_sha256.is_empty() && rec.disk_sha256 != rec.file_sha256 {
+            externally_modified = true;
+        }
+    }
+
+    let effective_fp = match &f.record {
+        Some(rec) if !rec.draft_fingerprint.is_empty() => rec.draft_fingerprint.clone(),
+        _ => f.recorded_fingerprint.clone(),
+    };
+    let downloaded = f.record.is_some() || !f.recorded_fingerprint.is_empty();
+    let up_to_date = !effective_fp.is_empty()
+        && effective_fp == f.current_fingerprint
+        && !externally_modified
+        && match &f.record {
+            None => true,
+            Some(rec) => rec.exists_on_disk,
+        };
+    let stale = !effective_fp.is_empty() && effective_fp != f.current_fingerprint;
+
+    let (status, reason): (&'static str, String) = if orphaned {
+        (
+            "orphaned",
+            "يوجد ملف في مسار نسخة العمل المتوقع دون سجل مقابل في قاعدة البيانات (ملف يتيم) — لن يُستبدل تلقائيًا؛ قارنه ثم اختر الاحتفاظ بنسخة خارجية والتحديث".to_string(),
+        )
+    } else if !downloaded {
+        ("not_created", "لم تُنشأ نسخة العمل للمراجعة بعد — أنشئ نسخة العمل أولًا".to_string())
+    } else if externally_modified {
+        (
+            "externally_modified",
+            "تم تعديل ملف نسخة العمل خارج برنامج مَتْن — لن يُستبدل تلقائيًا حفاظًا على تعديلاتك".to_string(),
+        )
+    } else if matches!(&f.record, Some(rec) if !rec.exists_on_disk) {
+        ("missing", "ملف نسخة العمل مفقود من المسار المحلي — أعد توليده".to_string())
+    } else if stale {
+        (
+            "stale",
+            "تم تعديل المسوّدة أو المتغيرات أو تواريخ الإمضاء بعد إنشاء نسخة العمل أو تغيّر قالب المكتب — حدّث نسخة العمل للمطابقة قبل الاعتماد".to_string(),
+        )
+    } else if up_to_date {
+        ("up_to_date", String::new())
+    } else {
+        ("unavailable", "حالة نسخة العمل غير متاحة".to_string())
+    };
+
+    WorkingCopyStatusCore {
+        downloaded,
+        up_to_date,
+        stale,
+        status,
+        orphaned,
+        externally_modified,
+        reason,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -775,5 +1059,133 @@ mod tests {
         // Empty document blocks as no-clauses before variable errors.
         let empty_doc = draft_readiness_core(Some(""), &[], false, false);
         assert_eq!(empty_doc.blocking[0].code, "no-clauses");
+    }
+
+    #[test]
+    fn readiness_checks_messages() {
+        // All clear.
+        let ctx = ReadinessChecksCtx { working_copy_verified: true, revision_attested: true, revision_no: 2, ..Default::default() };
+        let checks = readiness_checks_core(&ctx);
+        assert_eq!(checks.len(), 5);
+        assert!(checks.iter().all(|c| c.status == "ok"));
+        assert_eq!(checks[0].message, "كل المتغيرات معبّأة وصحيحة النوع");
+        assert_eq!(checks[1].message, "القالب يُصيَّر بلا رموز معلّقة");
+        assert_eq!(checks[2].message, "نسخة العمل محمَّلة ومطابقة لآخر تعديل");
+        assert_eq!(checks[3].message, "كل الوثائق المطلوبة مرفقة ببصمة");
+        assert_eq!(checks[4].message, "الإصدار 2 معتمَد ومجمَّد");
+
+        // Everything wrong at once.
+        let bad = ReadinessChecksCtx {
+            unfilled_variables: vec!["الثمن".into(), "البائع".into()],
+            typed_errors: vec!["تاريخ الإمضاء".into()],
+            render_unresolved: vec!["num_acte".into()],
+            render_empty: vec!["total".into()],
+            preamble_present: true,
+            working_copy_verified: false,
+            working_copy_reason: "نسخة العمل قديمة".into(),
+            missing_documents: vec!["بطاقة الهوية".into()],
+            bad_attachment_labels: vec!["رخصة البناء".into()],
+            revision_attested: false,
+            revision_no: 3,
+        };
+        let checks = readiness_checks_core(&bad);
+        assert_eq!(checks[0].status, "error");
+        assert_eq!(checks[0].message, "متغيرات غير معبّأة: الثمن، البائع; قيم لا تطابق نوعها: تاريخ الإمضاء");
+        assert_eq!(checks[1].status, "error");
+        assert_eq!(
+            checks[1].message,
+            "رموز قالب غير محلولة: num_acte; قيم فارغة في رموز إلزامية: total; نص قبل أول بند (#) — يُضاف في القالب"
+        );
+        assert_eq!(checks[2].message, "نسخة العمل قديمة");
+        assert_eq!(checks[3].status, "warning");
+        assert_eq!(
+            checks[3].message,
+            "وثائق ناقصة (مطلوبة عند الفهرسة): بطاقة الهوية; مرفقات غير سليمة: رخصة البناء"
+        );
+        assert_eq!(checks[4].status, "warning");
+        assert_eq!(checks[4].message, "الإصدار الحالي قيد التحرير ولم يُعتمَد بعد");
+
+        // Empty working-copy reason falls back to the generic text.
+        let fallback = readiness_checks_core(&ReadinessChecksCtx::default());
+        assert_eq!(fallback[2].message, "نسخة العمل غير محمّلة");
+    }
+
+    #[test]
+    fn approval_queue_filtering() {
+        let drafted = matn_domain::lifecycle::State::Drafted.code();
+        let facts = vec![
+            QueueDepotFacts { depot_id: 2, state: drafted.into(), has_draft: true, gate_ok: true, wc_up_to_date: true, received_at: "2026-12-02".into(), ..Default::default() },
+            QueueDepotFacts { depot_id: 1, state: drafted.into(), has_draft: true, gate_ok: false, gate_reasons: vec!["نقص".into()], received_at: "2026-12-01".into(), ..Default::default() },
+            QueueDepotFacts { depot_id: 3, state: drafted.into(), is_approved: true, has_draft: true, received_at: "2026-11-01".into(), ..Default::default() },
+            QueueDepotFacts { depot_id: 4, state: "DEPOSIT".into(), has_draft: true, received_at: "2026-11-02".into(), ..Default::default() },
+            QueueDepotFacts { depot_id: 5, state: drafted.into(), has_draft: false, received_at: "2026-11-03".into(), ..Default::default() },
+        ];
+        let (rows, ready) = approval_queue_core(&facts);
+        assert_eq!(rows.iter().map(|r| r.depot_id).collect::<Vec<_>>(), vec![1, 2]);
+        assert_eq!(ready, 1);
+        assert!(rows[0].needs_working_copy); // no draft errors, wc not up to date
+        assert!(!rows[1].needs_working_copy);
+        assert_eq!(rows[0].blocking, vec!["نقص"]);
+    }
+
+    #[test]
+    fn working_copy_status_matrix() {
+        // No draft at all.
+        let none = working_copy_status_core(&WorkingCopyFacts::default());
+        assert_eq!(none.status, "not_created");
+        assert_eq!(none.reason, "لا توجد مسوّدة بعد");
+
+        let rec = |fp: &str, exists: bool, file_sha: &str, disk_sha: &str| WorkingCopyRecordFacts {
+            draft_fingerprint: fp.into(),
+            exists_on_disk: exists,
+            file_sha256: file_sha.into(),
+            disk_sha256: disk_sha.into(),
+        };
+        let base = |record: Option<WorkingCopyRecordFacts>| WorkingCopyFacts {
+            has_draft: true,
+            current_fingerprint: "fp-now".into(),
+            recorded_fingerprint: String::new(),
+            record,
+            orphan_file_present: false,
+            draft_has_wc_sha: false,
+        };
+
+        // Never downloaded.
+        let s = working_copy_status_core(&base(None));
+        assert_eq!(s.status, "not_created");
+        assert!(!s.downloaded);
+
+        // Up to date.
+        let s = working_copy_status_core(&base(Some(rec("fp-now", true, "sha1", "sha1"))));
+        assert_eq!(s.status, "up_to_date");
+        assert!(s.up_to_date && s.downloaded);
+
+        // Stale: fingerprint moved on.
+        let s = working_copy_status_core(&base(Some(rec("fp-old", true, "sha1", "sha1"))));
+        assert_eq!(s.status, "stale");
+        assert!(s.stale);
+
+        // Externally modified wins over stale.
+        let s = working_copy_status_core(&base(Some(rec("fp-old", true, "sha1", "sha2"))));
+        assert_eq!(s.status, "externally_modified");
+        assert!(s.externally_modified);
+
+        // Record exists but file gone.
+        let s = working_copy_status_core(&base(Some(rec("fp-now", false, "sha1", ""))));
+        assert_eq!(s.status, "missing");
+
+        // Orphan: file at expected path, no record, no draft sha.
+        let mut orphan = base(None);
+        orphan.orphan_file_present = true;
+        let s = working_copy_status_core(&orphan);
+        assert_eq!(s.status, "orphaned");
+        assert!(s.orphaned && s.externally_modified);
+        assert!(s.reason.contains("ملف يتيم"));
+
+        // Legacy: fingerprint only on the draft row, matching → up to date.
+        let mut legacy = base(None);
+        legacy.recorded_fingerprint = "fp-now".into();
+        let s = working_copy_status_core(&legacy);
+        assert_eq!(s.status, "up_to_date");
     }
 }

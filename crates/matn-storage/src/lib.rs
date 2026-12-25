@@ -1,4 +1,4 @@
-//! SQLite storage layer for Matn — design crate (Phase 1.5).
+//! SQLite storage layer for Matn (`rusqlite`, bundled SQLite).
 //!
 //! The schema is carried over from the reference engine (`db.py`,
 //! `SCHEMA_VERSION = "8"`, migrations `0001`–`0008` in `migrations/`):
@@ -11,12 +11,24 @@
 //!   `PRAGMA foreign_key_check` must pass before the step is recorded;
 //! * the app connection runs WAL journaling + `synchronous = FULL`.
 //!
-//! Phase 1.5 implementation step (needs a Rust toolchain + crates.io):
-//! add `rusqlite` (bundled SQLite) and implement repositories mirroring
-//! `repos.py` (AuditRepo append-only chain, BrouillonRepo versioning,
-//! ActeRepo numbering head). Classified columns / vault files stay
-//! AES-256-GCM encrypted at rest (reference ADR-011/016), ported from
-//! `crypto.py` with the `aes-gcm` crate. See `docs/STORAGE-DESIGN-AR.md`.
+//! Implemented (v1, over `rusqlite` bundled): the migration runner
+//! (`migrate`), the append-only audit repository with locked-vault
+//! rules (`audit`), and the per-year numbering-chain head (`numbering`).
+//! Remaining repositories mirror `repos.py` next (Brouillon, Acte,
+//! Depot, Person). Classified columns / vault files stay AES-256-GCM
+//! encrypted at rest (reference ADR-011/016), ported from `crypto.py`
+//! with the `aes-gcm` crate. See `docs/STORAGE-DESIGN-AR.md`.
+
+pub mod audit;
+pub mod error;
+pub mod migrate;
+pub mod numbering;
+pub mod time;
+
+pub use audit::{append as audit_append, entries as audit_entries, for_entity as audit_for_entity, verify_chain as audit_verify_chain, VaultState};
+pub use error::{Result as StorageResult, StorageError};
+pub use migrate::{migrate, open_db, open_memory, quick_check};
+pub use time::utcnow;
 
 /// Current schema version of the carried-over DDL (migrations 0001–0008).
 pub const SCHEMA_VERSION: u32 = 8;

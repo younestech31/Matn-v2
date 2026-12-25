@@ -26,6 +26,12 @@
 | `draft_service.draft_readiness` (نواة القرار) | `matn-validation::draft_readiness_core` | منقول (المدخلات: أخطاء متغيرات + حالة نسخة العمل + قابلية الاعتماد) |
 | `library.py` (سجل 26 نوعًا + تحقق القوالب الـ17) | `matn-templates` | منقول؛ القوالب الـ17 ومانيفستها محمولة بايتًا ببايت في `assets/templates/` |
 | `receipt.py` (وصل تسليم DOCX حتمي) | `matn-receipt` | منقول (ZIP مخزّن بدل مضغوط؛ نفس XML والحتمية) |
+| `modele_manager.py` (نواة صافية: تلخيص/قائمة/تحقق نموذج) | `matn-authoring::modele` | منقول (التنقيذ DB لاحقًا) |
+| `party_registry.py` (تطبيع أعضاء/ممثّل + ملخّص طرف) | `matn-persons::party` | منقول |
+| `approval_service._readiness_checks` + `approval_queue` + `draft_service.working_copy_status` (أنوية قرار) | `matn-validation` (`readiness_checks_core`/`approval_queue_core`/`working_copy_status_core`) | منقول |
+| `recipes.py` (وصفات إنتاج الوثائق الـ26) | `matn-templates::recipes` | منقول (الجدول مولّد آليًا من الأصل) |
+| `export.py` (أسماء خزنة + `StoredFile` + نصوص فقرات) | `matn-domain::vault_names` | منقول (الخزنة نفسها وPDF الاحتياطي مع التخزين/المرحلة 2) |
+| `db.py` + `repos.AuditRepo` + `numbering_head` | `matn-storage` | **تنفيذ rusqlite v1**: مشغّل ترحيلات + تدقيق بسلسلة وقواعد قفل + رأس ترقيم (غير مجمّع بعد — بيئة Rust) |
 | `today.py` (لوحة اليوم بأولوية الدورة) | `matn-today` | منقول (المدخلات بيانات صافية بدل استعلامات محرك) |
 | `limits.py` (15 حدًّا معلنًا) | `matn-domain::limits` | منقول |
 | سلسلتا الترقيم والتدقيق (hash-chain) + بصمة المسوّدة + SHA-256 | `matn-domain::{chain,fingerprint,sha256}` | منقول (SHA-256 خالص std) |

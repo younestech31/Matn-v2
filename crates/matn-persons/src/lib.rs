@@ -3,6 +3,12 @@
 //! The same `[…]` syntax as contract variables, but resolved
 //! automatically from the registry instead of being typed by the user.
 
+pub mod party;
+
+pub use party::{
+    clean_line, format_summary, normalize_members, normalize_rep, snapshot_kind, Member, PartyView, Representative,
+};
+
 use matn_arabic::GrammaticalCase;
 use std::collections::BTreeMap;
 

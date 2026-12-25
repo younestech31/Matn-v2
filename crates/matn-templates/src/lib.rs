@@ -11,6 +11,10 @@
 //! Filesystem scanning (which DOCX files exist where) belongs to the
 //! storage/app layer; the verification logic here is pure.
 
+pub mod recipes;
+
+pub use recipes::{get_recipe, list_recipes, DocumentRecipe, RecipeSelection, DOCUMENT_RECIPES};
+
 use std::collections::BTreeMap;
 
 pub const GROUP_MAIN: &str = "الوثائق الرئيسية";

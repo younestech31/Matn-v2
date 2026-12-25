@@ -60,12 +60,13 @@
 
 ## 5) خطة التنفيذ في Rust (عند توفر Toolchain)
 
-1. إضافة `rusqlite` بميزة `bundled` إلى `matn-storage`.
-2. مشغّل الترحيلات (§1) مع اختبار: قاعدة فارغة ← النسخة 8 ←
-   `foreign_key_check` نظيف.
-3. مستودعات مطابقة `repos.py`: `AuditRepo` (سلسلة)،
-   `BrouillonRepo` (إصدارات)، `ActeRepo` (ترقيم)، `DepotRepo`،
-   `PersonRepo` — كلٌّ بواجهة صافية تقبل/ترد هياكل `matn-domain`.
+1. ✅ `rusqlite` بميزة `bundled` مضافة إلى `matn-storage`.
+2. ✅ مشغّل الترحيلات (§1) مكتوب مع اختبار في الذاكرة: قاعدة فارغة ←
+   النسخة 8 ← `foreign_key_check` نظيف (التجميع الفعلي لأول بيئة Rust).
+3. مستودعات مطابقة `repos.py`: ✅ `AuditRepo` (سلسلة + قواعد خزنة
+   مقفلة) و✅ رأس ترقيم `numbering_head` (ختم/إعادة بناء)؛ المتبقي:
+   `BrouillonRepo` (إصدارات)، `ActeRepo`، `DepotRepo`، `PersonRepo`
+   — كلٌّ بواجهة صافية تقبل/ترد هياكل `matn-domain`.
 4. اختبارات توافق: نفس سيناريوهات `tests/test_db*.py` الأصلية
    (إن وجدت) + بوابات §3 كاختبارات قبول.
 
