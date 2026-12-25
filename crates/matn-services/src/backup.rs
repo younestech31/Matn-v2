@@ -22,7 +22,7 @@
 
 use crate::docx_engine::{crc32, zip_entry_data, zip_read_entries, ZipEntry};
 use matn_storage::audit::{append as audit_append, VaultState};
-use matn_storage::crypto::{is_sealed, pack_backup_container, unpack_backup_container, Keyring, MAGIC_BACKUP};
+use matn_storage::crypto::{is_sealed, pack_backup_container, unpack_backup_container, MAGIC_BACKUP};
 use matn_storage::error::{Result, StorageError};
 use matn_storage::json::{stringify_pretty, JsonValue};
 use matn_storage::repos::misc;
@@ -168,14 +168,16 @@ pub fn backup(
     // A configured keyring means database fields may contain protected
     // personal data. Never emit an unencrypted archive just because a
     // caller omitted the optional BackupCrypto argument.
-    if Keyring::new().configured(conn)? && crypto.is_none() {
+    if misc::setting_get(conn, matn_storage::crypto::SETTINGS_ENABLED, None)?.as_deref() == Some("1")
+        && crypto.is_none()
+    {
         return Err(msg(
             "التشفير مفعّل في قاعدة البيانات: لا يمكن إنشاء نسخة احتياطية غير مشفّرة. افتح الخزنة ومرّر مادة التشفير لإنشاء نسخة .ceb.",
         ));
     }
     if crypto.is_some() && dest_is_zip {
         return Err(msg(
-            "التشفير مفعّل: لا تُنشأ نسخة ZIP غير مشفّرة.              النسخة الاحتياطية تُكتب دائمًا حاوية .ceb مشفّرة              (لا يوجد مسار تصدير صريح في هذه النسخة).",
+            "التشفير مفعّل: لا تُنشأ نسخة ZIP غير مشفّرة؛ استخدم حاوية النسخ الاحتياطي المشفّرة (.ceb).",
         ));
     }
     if let Some(parent) = dest.parent() {
@@ -805,7 +807,8 @@ mod tests {
         assert!(out.encrypted);
         assert!(out.warning.is_none());
         let _ = std::fs::remove_dir_all(&base);
-    } 
+    }
+
     #[test]
     fn configured_keyring_refuses_plain_backup_when_crypto_is_omitted() {
         let (conn, vault, base) = setup("configured-no-plain");
