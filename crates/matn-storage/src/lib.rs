@@ -35,6 +35,7 @@ pub mod migrate;
 pub mod numbering;
 pub mod repos;
 pub mod time;
+pub mod vault;
 
 pub use audit::{append as audit_append, entries as audit_entries, for_entity as audit_for_entity, verify_chain as audit_verify_chain, VaultState};
 pub use error::{Result as StorageResult, StorageError};

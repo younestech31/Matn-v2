@@ -51,7 +51,7 @@ pub struct IndexOptions {
     pub actor: String,
 }
 
-fn require_depot(conn: &Connection, depot_id: i64) -> Result<depots::DepotRow> {
+pub(crate) fn require_depot(conn: &Connection, depot_id: i64) -> Result<depots::DepotRow> {
     depots::get(conn, depot_id)?.ok_or_else(|| msg(format!("ملف الإيداع {depot_id} غير موجود")))
 }
 
@@ -79,7 +79,7 @@ pub(crate) fn set_state_mirrored(conn: &Connection, depot_id: i64, target: &str,
     Ok(())
 }
 
-fn docs_enforced(conn: &Connection, type_acte_id: i64) -> Result<bool> {
+pub(crate) fn docs_enforced(conn: &Connection, type_acte_id: i64) -> Result<bool> {
     if type_acte_id == 0 {
         return Ok(false);
     }

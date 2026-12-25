@@ -185,6 +185,10 @@ pub struct DocRequiredRow {
     pub position: i64,
 }
 
+pub fn required_count(conn: &Connection) -> Result<i64> {
+    Ok(conn.query_row("SELECT COUNT(*) FROM doc_required", [], |r| r.get::<_, i64>(0))?)
+}
+
 pub fn required_for_type(conn: &Connection, type_acte_id: i64) -> Result<Vec<DocRequiredRow>> {
     let mut stmt = conn.prepare(
         "SELECT id, type_acte_id, label, mandatory, position FROM doc_required \
@@ -243,6 +247,27 @@ pub fn documents_for_depot(conn: &Connection, depot_id: i64) -> Result<Vec<Depot
     let mut stmt = conn.prepare(&format!("SELECT {DOC_COLS} FROM depot_document WHERE depot_id = ?1 ORDER BY id"))?;
     let rows = stmt.query_map(params![depot_id], doc_from)?.collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(rows)
+}
+
+pub fn document_get(conn: &Connection, id: i64) -> Result<Option<DepotDocumentRow>> {
+    Ok(conn
+        .query_row(&format!("SELECT {DOC_COLS} FROM depot_document WHERE id = ?1"), params![id], doc_from)
+        .optional()?)
+}
+
+/// Clear an attachment (flag + stored payload reference), keeping the row.
+pub fn detach_document(conn: &Connection, depot_id: i64, label: &str) -> Result<bool> {
+    match document_by_label(conn, depot_id, label)? {
+        None => Ok(false),
+        Some(existing) => {
+            conn.execute(
+                "UPDATE depot_document SET received = 0, stored_uuid = '', sha256 = '', bytes = 0, \
+                 mime = '', original_name = '', attached_at = '' WHERE id = ?1",
+                params![existing.id],
+            )?;
+            Ok(true)
+        }
+    }
 }
 
 pub fn document_by_label(conn: &Connection, depot_id: i64, label: &str) -> Result<Option<DepotDocumentRow>> {
