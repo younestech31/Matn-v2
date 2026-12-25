@@ -8,8 +8,14 @@
 //! flow (vault state is `Open` — locked-vault writes go through the
 //! crypto keyring flows in `matn-storage::crypto`).
 
+pub mod approval;
 pub mod depot;
 pub mod numbering;
+
+pub use approval::{
+    advance, build_rel_path, compute_draft_fingerprint, evaluate, lifecycle_context, next_step,
+    working_copy_status, working_filename,
+};
 
 pub use depot::{
     attach_document, confirm_docs_complete, create_depot, create_type, detach_document, document_bytes,

@@ -7,6 +7,7 @@ license.workspace = true
 description = "مَتْن — خدمات التنسيق فوق المستودعات (ترقيم/فهرسة، اعتماد، تصدير…)"
 
 [dependencies]
+matn-authoring = { workspace = true }
 matn-domain = { workspace = true }
 matn-storage = { workspace = true }
 matn-validation = { workspace = true }
