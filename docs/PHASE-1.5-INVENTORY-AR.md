@@ -31,7 +31,7 @@
 | `approval_service._readiness_checks` + `approval_queue` + `draft_service.working_copy_status` (أنوية قرار) | `matn-validation` (`readiness_checks_core`/`approval_queue_core`/`working_copy_status_core`) | منقول |
 | `recipes.py` (وصفات إنتاج الوثائق الـ26) | `matn-templates::recipes` | منقول (الجدول مولّد آليًا من الأصل) |
 | `export.py` (أسماء خزنة + `StoredFile` + نصوص فقرات) | `matn-domain::vault_names` | منقول (الخزنة نفسها وPDF الاحتياطي مع التخزين/المرحلة 2) |
-| `db.py` + `repos.AuditRepo` + `numbering_head` | `matn-storage` | **تنفيذ rusqlite v1**: مشغّل ترحيلات + تدقيق بسلسلة وقواعد قفل + رأس ترقيم (غير مجمّع بعد — بيئة Rust) |
+| `db.py` + `repos.py` (كل المستودعات) + `crypto.PII_COLUMNS` | `matn-storage` | **تنفيذ rusqlite v1**: مشغّل ترحيلات + تدقيق بسلسلة وقواعد قفل + رأس ترقيم + كل مستودعات `repos.py` + تصنيف تشفير (غير مجمّع بعد — بيئة Rust) |
 | `today.py` (لوحة اليوم بأولوية الدورة) | `matn-today` | منقول (المدخلات بيانات صافية بدل استعلامات محرك) |
 | `limits.py` (15 حدًّا معلنًا) | `matn-domain::limits` | منقول |
 | سلسلتا الترقيم والتدقيق (hash-chain) + بصمة المسوّدة + SHA-256 | `matn-domain::{chain,fingerprint,sha256}` | منقول (SHA-256 خالص std) |
@@ -117,8 +117,11 @@ vendor/wordcraft      ← نواة الوثائق (مورّدة عند 18b29644�
    `scripts/vendor-craft-libs.sh` (يشمل فوركات `[patch]`؛ فورك egui
    يبقى git لمرحلة لاحقة). خطوة البناء الأول للأصل دون تعديل تبقى
    لأول بيئة Rust.
-3. **`matn-storage` التنفيذي:** إضافة `rusqlite` (bundled) +
-   مشغّل ترحيلات + مستودعات مطابقة `repos.py`.
+3. ✅ **`matn-storage` التنفيذي:** `rusqlite` (bundled) + مشغّل
+   ترحيلات + مستودعات مطابقة `repos.py` كاملة (مسوّدات بإصدارات،
+   إيداعات ووثائقها، أفعال بسلسلة ترقيم، أشخاص/مركبات، اعتمادات،
+   ملفات مولّدة، نسخة عمل، مكتب/إعدادات) + تصنيف `PII_COLUMNS`.
+   متبقٍّ بخطوة الأداة: تشفير AES-256-GCM فعلي عند الكتابة.
 4. **خدمات التنسيق** (§2أ) بالترتيب: مستودعات ← مسوّدة ← اعتماد ←
    ترقيم/فهرسة ← تصدير ← ما بعد الإصدار ← أمان/نسخ احتياطي.
 5. **المرحلة 2:** هيكل egui + إنقاذ غراء اللوحة (caret/selection/

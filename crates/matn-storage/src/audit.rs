@@ -16,8 +16,9 @@ use crate::utcnow;
 use matn_domain::chain::{audit_entry_hash, AuditEntry, GENESIS};
 use rusqlite::{params, Connection, OptionalExtension};
 
-/// Actions that may be recorded while the vault is locked (crypto.py).
-pub const LOCKED_SAFE_ACTIONS: [&str; 2] = ["crypto.unlock_failed", "crypto.unlock"];
+/// Actions that may be recorded while the vault is locked (canonical
+/// list in `crate::classify`).
+pub use crate::classify::LOCKED_SAFE_ACTIONS;
 
 pub const LOCKED_MESSAGE: &str = "لا يمكن تسجيل حدث في السجل والخزنة مقفلة (لا يُكتب نص في عمود مختوم)";
 

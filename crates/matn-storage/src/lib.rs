@@ -13,16 +13,24 @@
 //!
 //! Implemented (v1, over `rusqlite` bundled): the migration runner
 //! (`migrate`), the append-only audit repository with locked-vault
-//! rules (`audit`), and the per-year numbering-chain head (`numbering`).
-//! Remaining repositories mirror `repos.py` next (Brouillon, Acte,
-//! Depot, Person). Classified columns / vault files stay AES-256-GCM
-//! encrypted at rest (reference ADR-011/016), ported from `crypto.py`
-//! with the `aes-gcm` crate. See `docs/STORAGE-DESIGN-AR.md`.
+//! rules (`audit`), the per-year numbering-chain head (`numbering`),
+//! the full repository layer mirroring `repos.py` (`repos` — drafts,
+//! depots/documents, actes, persons/vehicles, attestations, generated
+//! files, working copies, office/settings), the encryption-at-rest
+//! classification inventory (`classify`, ported from `crypto.py`),
+//! and a minimal JSON value for settings blobs (`json`).
+//! Classified columns / vault files stay AES-256-GCM encrypted at
+//! rest (reference ADR-011/016); the cipher itself lands with the
+//! Rust toolchain step (`aes-gcm` crate). See
+//! `docs/STORAGE-DESIGN-AR.md`.
 
 pub mod audit;
+pub mod classify;
 pub mod error;
+pub mod json;
 pub mod migrate;
 pub mod numbering;
+pub mod repos;
 pub mod time;
 
 pub use audit::{append as audit_append, entries as audit_entries, for_entity as audit_for_entity, verify_chain as audit_verify_chain, VaultState};

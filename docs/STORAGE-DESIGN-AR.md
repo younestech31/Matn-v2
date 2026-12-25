@@ -63,10 +63,15 @@
 1. ✅ `rusqlite` بميزة `bundled` مضافة إلى `matn-storage`.
 2. ✅ مشغّل الترحيلات (§1) مكتوب مع اختبار في الذاكرة: قاعدة فارغة ←
    النسخة 8 ← `foreign_key_check` نظيف (التجميع الفعلي لأول بيئة Rust).
-3. مستودعات مطابقة `repos.py`: ✅ `AuditRepo` (سلسلة + قواعد خزنة
-   مقفلة) و✅ رأس ترقيم `numbering_head` (ختم/إعادة بناء)؛ المتبقي:
-   `BrouillonRepo` (إصدارات)، `ActeRepo`، `DepotRepo`، `PersonRepo`
-   — كلٌّ بواجهة صافية تقبل/ترد هياكل `matn-domain`.
+3. ✅ مستودعات مطابقة `repos.py` كاملة (`repos/`): `AuditRepo`
+   (سلسلة + قواعد خزنة مقفلة)، رأس ترقيم `numbering_head`،
+   `BrouillonRepo` (إصدارات/تجميد/متغيرات/لقطات نصية)، `DepotRepo`
+   (+ وثائق ناقصة/اكتمال نقيّان من `depot_service`)، `ActeRepo`
+   (ترقيم/سلسلة بصمات)، `Person`/`Vehicle` (بحث بالاسم بعد فك
+   التشفير)، `Attestation`/`GeneratedFile`/`WorkingCopy`، مكتب
+   مفرد (singleton) وإعدادات JSON. تصنيف أعمدة التشفير
+   (`classify` ← `crypto.PII_COLUMNS`) منقول؛ التشفير نفسه
+   (AES-256-GCM) بخطوة الأداة.
 4. اختبارات توافق: نفس سيناريوهات `tests/test_db*.py` الأصلية
    (إن وجدت) + بوابات §3 كاختبارات قبول.
 
