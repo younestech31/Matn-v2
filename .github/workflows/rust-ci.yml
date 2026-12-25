@@ -113,8 +113,8 @@ jobs:
           grep -Fq 'path = "../../../craft-libs/crates/fonts-build"' vendor/wordcraft/crates/ui-egui/Cargo.toml
       - name: Stage and commit any missing pinned vendor crates
         run: |
-          git add -A -- vendor/craft-libs vendor/wordcraft/Cargo.toml
-          if git diff --cached --quiet -- vendor/craft-libs vendor/wordcraft/Cargo.toml; then
+          git add -A -- vendor/craft-libs vendor/wordcraft/Cargo.toml vendor/wordcraft/crates/ui-egui/Cargo.toml
+          if git diff --cached --quiet -- vendor/craft-libs vendor/wordcraft/Cargo.toml vendor/wordcraft/crates/ui-egui/Cargo.toml; then
             echo "Craft-libs vendor tree is complete."
             exit 0
           fi
