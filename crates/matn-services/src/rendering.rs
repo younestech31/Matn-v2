@@ -384,6 +384,22 @@ pub fn template_bytes(key: &str) -> Result<Vec<u8>> {
     }
 }
 
+/// Extract the VAL-01 rendered scan of a produced DOCX (mirror of the
+/// extraction `validation.validate_render` performs on the payload):
+/// leftover dollar/bracket tokens, visible paragraph texts, and static
+/// legacy page labels.
+pub fn rendered_scan(payload: &[u8]) -> Result<matn_validation::RenderedScan> {
+    let toks = crate::docx_engine::rendered_text_tokens(payload)?;
+    let paras = crate::docx_engine::rendered_paragraphs(payload)?;
+    let statics = crate::docx_pagination::detect_static_page_labels(payload)?;
+    Ok(matn_validation::RenderedScan {
+        dollar_tokens: toks.dollar_tokens,
+        bracket_vars: toks.bracket_vars,
+        paragraph_texts: paras.into_iter().map(|p| p.text).collect(),
+        static_page_labels: statics.into_iter().map(|h| h.text).collect(),
+    })
+}
+
 /// Render a preview document with recipe-driven dynamic pagination
 /// (reference `render_preview`).
 pub fn render_preview(

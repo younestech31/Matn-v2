@@ -1,15 +1,17 @@
 //! Lifecycle gates — `lifecycle_context` / `evaluate` / `next_step` /
-//! `advance` ported from `approval_service.py` (the approve() action
-//! itself lands with the rendering port: it must render the official
-//! DOCX and seal the attestation).
+//! `advance` / `approve` ported from `approval_service.py`.
 //!
-//! Two context inputs are still pending their own ports and are
-//! therefore conservative here:
-//! * `render_unresolved` / `render_empty` — need `render_preview`
-//!   (docx_engine); currently empty (no render-based rejections).
+//! Render-based context inputs (`render_unresolved` / `render_empty`)
+//! come from a real official `render_preview` + VAL-01 scan, exactly
+//! as the reference computes them (only when a draft exists).
+//!
+//! Still pending their own ports:
 //! * office-template fingerprints inside the draft fingerprint —
 //!   `None` (the key stays absent, exactly as the reference behaves
 //!   for offices without template customization).
+//! * RBAC `_require("approve")`: Rust services take an explicit
+//!   signer label instead of an Actor session (same convention as
+//!   the draft/depot services); the audit trail records the signer.
 
 use crate::depot as depot_svc;
 use crate::numbering::{docs_enforced, require_depot, set_state_mirrored};
@@ -291,15 +293,35 @@ pub fn lifecycle_context(conn: &Connection, vault: &Vault, wc_root: &Path, depot
         None => (None, None, None, None),
     };
 
+    let (render_unresolved, render_empty) = match &draft {
+        Some(_) => {
+            let signing = resolve_signing(conn, &depot)?;
+            let (payload, report) =
+                crate::rendering::render_preview(conn, depot_id, "acte", "official", None)?;
+            let scanned = crate::rendering::rendered_scan(&payload)?;
+            let opts = matn_validation::RenderGateOptions {
+                require_index: acte.is_some(),
+                require_signing_date: !signing.date.is_empty(),
+                check_static_page_labels: true,
+            };
+            let vr = matn_validation::validate_render(&report, Some(&scanned), &opts);
+            let mut unres: BTreeSet<String> = BTreeSet::new();
+            for code in ["UNRESOLVED_TOKEN", "LEFTOVER_TOKEN", "TECHNICAL_ARTIFACT"] {
+                unres.extend(vr.items_of(code));
+            }
+            (unres.into_iter().collect::<Vec<_>>(), vr.items_of("EMPTY_CRITICAL"))
+        }
+        None => (Vec::new(), Vec::new()),
+    };
+
     Ok(GateContext {
         draft_markdown: markdown,
         clause_count,
         unfilled_variables: unfilled,
         typed_errors,
         preamble_present,
-        // Pending the rendering port (render_preview): see module docs.
-        render_unresolved: Vec::new(),
-        render_empty: Vec::new(),
+        render_unresolved,
+        render_empty,
         draft_warnings,
         working_copy_verified: wc.up_to_date,
         working_copy_reason: if wc.reason.is_empty() { None } else { Some(wc.reason) },
@@ -391,6 +413,155 @@ pub fn advance(
     set_state_mirrored(conn, depot_id, target, &actor_obj.label(), reason)
 }
 
+
+// ---------------------------------------------------------------------------
+// approve() — VER-01/VER-02 (verify, freeze, seal)
+// ---------------------------------------------------------------------------
+
+/// Outcome of `approve()`: the sealed attestation row and the stored
+/// vault file identity (reference return dict).
+pub struct ApproveOutcome {
+    pub attestation: misc::AttestationRow,
+    pub file: matn_domain::vault_names::StoredFile,
+}
+
+/// Approve a depot: verify the APPROVED gate, render the official
+/// acte through VAL-01, seal the attestation (draft + docx hashes),
+/// freeze the draft, mark the depot approved and move it to APPROVED.
+pub fn approve(
+    conn: &Connection,
+    vault: &Vault,
+    wc_root: &Path,
+    depot_id: i64,
+    signer: &str,
+    notes: &str,
+) -> Result<ApproveOutcome> {
+    let depot = require_depot(conn, depot_id)?;
+    let draft = drafts::by_depot(conn, depot_id)?
+        .ok_or_else(|| msg("لا توجد مسوّدة لهذا الملف"))?;
+    let current_revision = if draft.revision_no == 0 { 1 } else { draft.revision_no };
+    let already = misc::attestations_for_depot(conn, depot_id)?
+        .iter()
+        .any(|a| a.revision_no == current_revision);
+    if already {
+        return Err(msg(format!(
+            "الإصدار {current_revision} معتمَد مسبقًا (REQ-VER-01) — افتح إصدارًا جديدًا للتعديل"
+        )));
+    }
+    let gate = evaluate(conn, vault, wc_root, depot_id, State::Approved.code(), signer)?;
+    if !gate.ok {
+        return Err(msg(format!("لا يمكن الاعتماد: {}", gate.reasons.join(" | "))));
+    }
+    let acte = actes::by_depot(conn, depot_id)?;
+    let signing = resolve_signing(conn, &depot)?;
+    let (payload, report) =
+        crate::rendering::render_preview(conn, depot_id, "acte", "official", None)?;
+    let scanned = crate::rendering::rendered_scan(&payload)?;
+    let opts = matn_validation::RenderGateOptions {
+        require_index: acte.is_some(),
+        require_signing_date: !signing.date.is_empty(),
+        check_static_page_labels: true,
+    };
+    let vr = matn_validation::validate_render(&report, Some(&scanned), &opts);
+    if !vr.ok() {
+        let errs: Vec<String> = vr.errors().iter().map(matn_validation::format_issue).collect();
+        return Err(msg(format!("الوثيقة غير صالحة: {}", errs.join(" | "))));
+    }
+
+    let stored = vault.store(&payload, "docx", None)?;
+    // Effective template fingerprint (bundled default until the
+    // office-template service port; identical for uncustomized offices).
+    let template_sha = matn_domain::sha256_hex(&crate::rendering::template_bytes("acte")?);
+    let acte_ref = acte
+        .as_ref()
+        .map(|a| matn_domain::attestation::ActeRef { id: a.id, year: a.year, num: a.num, bis: a.bis });
+    let created_at = matn_storage::utcnow();
+    let att = matn_domain::attestation::build_attestation(
+        depot.id,
+        depot.year,
+        depot.ref_no,
+        acte_ref.as_ref(),
+        &draft.markdown,
+        &payload,
+        &stored.rel_path,
+        signer,
+        notes,
+        current_revision,
+        Some(draft.id),
+        &created_at,
+        &template_sha,
+    );
+    misc::attestation_create(
+        conn,
+        &misc::AttestationRow {
+            id: 0,
+            depot_id: att.depot_id,
+            acte_id: att.acte_id,
+            brouillon_id: att.brouillon_id,
+            number: att.number.clone(),
+            signer: att.signer.clone(),
+            created_at: att.created_at.clone(),
+            brouillon_sha: att.brouillon_sha.clone(),
+            docx_sha: att.docx_sha.clone(),
+            doc_path: att.doc_path.clone(),
+            notes: att.notes.clone(),
+            revision_no: att.revision_no,
+            superseded_by: None,
+            template_sha: att.template_sha.clone(),
+        },
+    )?;
+
+    let (num_for_name, year_for_name) = match &acte {
+        Some(a) => (a.num, a.year),
+        None => (depot.ref_no, depot.year),
+    };
+    misc::generated_create(
+        conn,
+        &misc::GeneratedFileRow {
+            id: 0,
+            depot_id,
+            acte_id: acte.as_ref().map(|a| a.id),
+            doc_type: "acte".into(),
+            mode: "official".into(),
+            uuid: stored.uuid.clone(),
+            rel_path: stored.rel_path.clone(),
+            original_name: matn_domain::vault_names::safe_human_name(
+                &depot.party1,
+                "acte",
+                num_for_name,
+                year_for_name,
+            ),
+            bytes: stored.bytes as i64,
+            sha256: stored.sha256.clone(),
+            template_key: "acte".into(),
+            unresolved: report.unresolved.len() as i64,
+            attested: 1,
+            created_at: matn_storage::utcnow(),
+            created_by: signer.to_string(),
+            idem_key: String::new(),
+        },
+    )?;
+
+    drafts::freeze(conn, draft.id)?;
+    depots::set_approved(conn, depot_id, None)?;
+    set_state_mirrored(conn, depot_id, State::Approved.code(), &Actor::new(signer).label(), &att.number)?;
+    let sha16 = &stored.sha256[..16.min(stored.sha256.len())];
+    audit_append(
+        conn,
+        &Actor::new(signer).label(),
+        "acte.attest",
+        "depot",
+        &depot_id.to_string(),
+        &format!("{} sha256={sha16}…", att.number),
+        "REQ-VER-01",
+        VaultState::Open,
+    )?;
+
+    let attestation = misc::attestation_by_depot(conn, depot_id)?
+        .ok_or_else(|| msg("attestation missing after create"))?;
+    Ok(ApproveOutcome { attestation, file: stored })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -423,6 +594,14 @@ mod tests {
         })
         .unwrap();
         conn.execute("INSERT INTO type_acte(id, label_ar) VALUES(1, 'بيع عقار')", []).unwrap();
+        misc::save_office(conn, &misc::OfficeRow {
+            id: 1, name_ar: "مكتب الأستاذ".into(), name_fr: "Office du Notaire".into(),
+            addr_ar: "الجزائر العاصمة".into(), addr_fr: String::new(), wilaya: "الجزائر".into(),
+            baladia: "الجزائر الوسطى".into(), tasjil_office: "001".into(), tel: "021000000".into(),
+            fax: String::new(), mail: String::new(), letters_ar: String::new(), letters_fr: String::new(),
+            num_pattern: "{num}/{year}".into(), num_pad: 0, allow_duplicate: 0,
+        })
+        .unwrap();
         let depot_id = depots::create(conn, &depots::DepotRow {
             id: 0, ref_no: 1, year: 2026, received_at: "2026-03-01".into(),
             party1: "أحمد بن يوسف".into(), party2: "محمد".into(), phone1: String::new(), phone2: String::new(),
@@ -533,5 +712,40 @@ mod tests {
         assert_eq!(working_filename(""), "نسخة العمل.docx");
         assert_eq!(working_filename("copie acte"), "نسخة العمل - copie_acte.docx");
         assert_eq!(build_rel_path(2025, 980, "acte"), "2025/980-2025/نسخة العمل.docx");
+    }
+
+    #[test]
+    fn approve_flow_seals_and_freezes() {
+        let conn = open_memory().unwrap();
+        let (vault, wc_root) = test_dirs("approve-flow");
+        let (depot_id, draft_id) = seed_drafted(&conn);
+
+        // Gate refusal while unfilled + no working copy.
+        let err = approve(&conn, &vault, &wc_root, depot_id, "local", "").unwrap_err().to_string();
+        assert!(err.contains("لا يمكن الاعتماد"), "unexpected: {err}");
+
+        drafts::upsert_variable(&conn, draft_id, "البائع", "person", "أحمد بن يوسف").unwrap();
+        let fp = compute_draft_fingerprint(&conn, depot_id).unwrap();
+        drafts::record_working_copy(&conn, draft_id, &fp, "docxsha", None).unwrap();
+
+        let out = approve(&conn, &vault, &wc_root, depot_id, "local", "ملاحظة").unwrap();
+        assert_eq!(out.attestation.number, "ATT-2026-D0001");
+        assert_eq!(out.attestation.revision_no, 1);
+        assert_eq!(out.attestation.docx_sha, out.file.sha256);
+        assert!(!out.attestation.template_sha.is_empty());
+
+        let depot = depots::get(&conn, depot_id).unwrap().unwrap();
+        assert_eq!(depot.is_approved, 1);
+        assert_eq!(depot.state, "APPROVED");
+        let frozen = drafts::by_depot(&conn, depot_id).unwrap().unwrap();
+        assert_ne!(frozen.frozen, 0);
+        let files = misc::generated_for_depot(&conn, depot_id, Some("official")).unwrap();
+        assert!(files.iter().any(|f| f.attested == 1 && f.template_key == "acte"));
+
+        // Same revision cannot be approved twice.
+        let err = approve(&conn, &vault, &wc_root, depot_id, "local", "").unwrap_err().to_string();
+        assert!(err.contains("معتمَد مسبقًا"), "unexpected: {err}");
+
+        let _ = std::fs::remove_dir_all(wc_root.parent().unwrap());
     }
 }

@@ -26,7 +26,7 @@ pub use docx_pagination::{
     evaluate_word_fields, field_nesting_depth, inspect_template_layout, is_static_page_label,
     strip_static_page_labels, LayoutInfo, PaginationMeta, StaticLabelHit, DEFAULT_MAX_ORDINAL_PAGES,
 };
-pub use rendering::{build_context, clauses_for, fmt_date, render_preview, template_bytes, today_iso};
+pub use rendering::{build_context, clauses_for, fmt_date, render_preview, rendered_scan, template_bytes, today_iso};
 
 pub use draft::{
     brouillon_view, create_modele, exclusions, modele_labels, restore_snapshot, save_draft, set_exclusions,
@@ -34,8 +34,8 @@ pub use draft::{
 };
 
 pub use approval::{
-    advance, build_rel_path, compute_draft_fingerprint, evaluate, lifecycle_context, next_step,
-    working_copy_status, working_filename,
+    advance, approve, build_rel_path, compute_draft_fingerprint, evaluate, lifecycle_context, next_step,
+    working_copy_status, working_filename, ApproveOutcome,
 };
 
 pub use depot::{
