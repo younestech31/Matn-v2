@@ -618,6 +618,185 @@ pub fn clauses_for_modele(conn: &Connection, modele_id: i64) -> Result<Vec<Claus
     Ok(rows)
 }
 
+
+// ---------------------------------------------------------------------------
+// Post-act records: integrations, deliveries, archive items/seals
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct IntegrationRow {
+    pub id: i64,
+    pub acte_id: i64,
+    pub kind: String,
+    pub ref_no: String,
+    pub ref_date: String,
+    pub office_name: String,
+    pub tax: f64,
+    pub note: String,
+    pub created_at: String,
+}
+
+const INTEGRATION_COLS: &str =
+    "id, acte_id, kind, ref_no, ref_date, office_name, tax, note, created_at";
+
+fn integration_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<IntegrationRow> {
+    Ok(IntegrationRow {
+        id: row.get("id")?,
+        acte_id: num(row, "acte_id")?,
+        kind: txt(row, "kind")?,
+        ref_no: txt(row, "ref_no")?,
+        ref_date: txt(row, "ref_date")?,
+        office_name: txt(row, "office_name")?,
+        tax: row.get("tax")?,
+        note: txt(row, "note")?,
+        created_at: txt(row, "created_at")?,
+    })
+}
+
+pub fn integration_create(conn: &Connection, r: &IntegrationRow) -> Result<i64> {
+    conn.execute(
+        "INSERT INTO integration_ref(acte_id, kind, ref_no, ref_date, office_name, tax, note, created_at) \
+         VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![r.acte_id, r.kind, r.ref_no, r.ref_date, r.office_name, r.tax, r.note, r.created_at],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+/// Integrations of one acte; `kind` None = both registration + publication.
+pub fn integrations_for_acte(
+    conn: &Connection,
+    acte_id: i64,
+    kind: Option<&str>,
+) -> Result<Vec<IntegrationRow>> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {INTEGRATION_COLS} FROM integration_ref WHERE acte_id = ?1 \
+         AND (?2 IS NULL OR kind = ?2) ORDER BY id"
+    ))?;
+    let rows = stmt
+        .query_map(params![acte_id, kind], integration_from)?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeliveryRow {
+    pub id: i64,
+    pub acte_id: i64,
+    pub doc_kind: String,
+    pub ref_no: String,
+    pub recipient: String,
+    pub delivered_at: String,
+    pub state: String,
+    pub note: String,
+}
+
+const DELIVERY_COLS: &str = "id, acte_id, doc_kind, ref_no, recipient, delivered_at, state, note";
+
+fn delivery_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<DeliveryRow> {
+    Ok(DeliveryRow {
+        id: row.get("id")?,
+        acte_id: num(row, "acte_id")?,
+        doc_kind: txt(row, "doc_kind")?,
+        ref_no: txt(row, "ref_no")?,
+        recipient: txt(row, "recipient")?,
+        delivered_at: txt(row, "delivered_at")?,
+        state: txt(row, "state")?,
+        note: txt(row, "note")?,
+    })
+}
+
+pub fn delivery_create(conn: &Connection, r: &DeliveryRow) -> Result<i64> {
+    conn.execute(
+        "INSERT INTO delivery(acte_id, doc_kind, ref_no, recipient, delivered_at, state, note) \
+         VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![r.acte_id, r.doc_kind, r.ref_no, r.recipient, r.delivered_at, r.state, r.note],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+pub fn delivery_get(conn: &Connection, id: i64) -> Result<Option<DeliveryRow>> {
+    Ok(conn
+        .query_row(
+            &format!("SELECT {DELIVERY_COLS} FROM delivery WHERE id = ?1"),
+            params![id],
+            delivery_from,
+        )
+        .optional()?)
+}
+
+pub fn deliveries_for_acte(conn: &Connection, acte_id: i64) -> Result<Vec<DeliveryRow>> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {DELIVERY_COLS} FROM delivery WHERE acte_id = ?1 ORDER BY id"
+    ))?;
+    let rows = stmt
+        .query_map(params![acte_id], delivery_from)?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArchiveItemRow {
+    pub id: i64,
+    pub acte_id: i64,
+    pub folder: String,
+    pub rel_path: String,
+    pub sha256: String,
+    pub created_at: String,
+}
+
+pub fn archive_item_create(conn: &Connection, r: &ArchiveItemRow) -> Result<i64> {
+    conn.execute(
+        "INSERT INTO archive_item(acte_id, folder, rel_path, sha256, created_at) \
+         VALUES(?1, ?2, ?3, ?4, ?5)",
+        params![r.acte_id, r.folder, r.rel_path, r.sha256, r.created_at],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArchiveSealRow {
+    pub id: i64,
+    pub acte_id: i64,
+    pub folder: String,
+    pub manifest_sha256: String,
+    pub files: i64,
+    pub created_at: String,
+    pub note: String,
+}
+
+const ARCHIVE_SEAL_COLS: &str = "id, acte_id, folder, manifest_sha256, files, created_at, note";
+
+fn archive_seal_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<ArchiveSealRow> {
+    Ok(ArchiveSealRow {
+        id: row.get("id")?,
+        acte_id: num(row, "acte_id")?,
+        folder: txt(row, "folder")?,
+        manifest_sha256: txt(row, "manifest_sha256")?,
+        files: num(row, "files")?,
+        created_at: txt(row, "created_at")?,
+        note: txt(row, "note")?,
+    })
+}
+
+pub fn archive_seal_create(conn: &Connection, r: &ArchiveSealRow) -> Result<i64> {
+    conn.execute(
+        "INSERT INTO archive_seal(acte_id, folder, manifest_sha256, files, created_at, note) \
+         VALUES(?1, ?2, ?3, ?4, ?5, ?6)",
+        params![r.acte_id, r.folder, r.manifest_sha256, r.files, r.created_at, r.note],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+pub fn archive_seal_by_folder(conn: &Connection, folder: &str) -> Result<Option<ArchiveSealRow>> {
+    Ok(conn
+        .query_row(
+            &format!("SELECT {ARCHIVE_SEAL_COLS} FROM archive_seal WHERE folder = ?1"),
+            params![folder],
+            archive_seal_from,
+        )
+        .optional()?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

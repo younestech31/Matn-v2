@@ -11,6 +11,7 @@ matn-arabic = { workspace = true }
 matn-authoring = { workspace = true }
 matn-domain = { workspace = true }
 matn-persons = { workspace = true }
+matn-receipt = { workspace = true }
 matn-storage = { workspace = true }
 matn-templates = { workspace = true }
 matn-tokens = { workspace = true }

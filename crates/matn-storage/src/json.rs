@@ -267,6 +267,60 @@ pub fn stringify(value: &JsonValue) -> String {
     out
 }
 
+/// Pretty-print with 2-space indent (Python `json.dumps(indent=2,
+/// ensure_ascii=False)` shape: empty containers stay inline).
+pub fn stringify_pretty(value: &JsonValue) -> String {
+    let mut out = String::new();
+    write_pretty(&mut out, value, 0);
+    out
+}
+
+fn write_pretty(out: &mut String, value: &JsonValue, depth: usize) {
+    match value {
+        JsonValue::Array(items) => {
+            if items.is_empty() {
+                out.push_str("[]");
+                return;
+            }
+            let inner = "  ".repeat(depth + 1);
+            out.push('[');
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push('\n');
+                out.push_str(&inner);
+                write_pretty(out, item, depth + 1);
+            }
+            out.push('\n');
+            out.push_str(&"  ".repeat(depth));
+            out.push(']');
+        }
+        JsonValue::Object(pairs) => {
+            if pairs.is_empty() {
+                out.push_str("{}");
+                return;
+            }
+            let inner = "  ".repeat(depth + 1);
+            out.push('{');
+            for (i, (k, v)) in pairs.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push('\n');
+                out.push_str(&inner);
+                escape_into(out, k);
+                out.push_str(": ");
+                write_pretty(out, v, depth + 1);
+            }
+            out.push('\n');
+            out.push_str(&"  ".repeat(depth));
+            out.push('}');
+        }
+        other => write_into(out, other),
+    }
+}
+
 fn write_into(out: &mut String, value: &JsonValue) {
     match value {
         JsonValue::Null => out.push_str("null"),

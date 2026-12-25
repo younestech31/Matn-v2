@@ -17,6 +17,7 @@ pub mod export;
 pub mod export_tokens;
 pub mod office_templates;
 pub mod numbering;
+pub mod post_acte;
 pub mod rendering;
 
 pub use docx_engine::{
@@ -60,3 +61,10 @@ pub use depot::{
     set_docs_enforced, set_followup_settings, type_docs_enforced, verify_attachments, CreateDepotOptions,
 };
 pub use numbering::{index_acte, numbering_config, verify_numbering_chain, IndexOptions};
+pub use post_acte::{
+    archive_package, compliance_status, deliver, delivery_receipt, monthly_report, receipt_history,
+    receipt_meta, receipt_prints, record_publication, record_registration, revision_history,
+    verify_archive, verify_archive_for, ArchiveBadFile, ArchivePackageOutcome, ArchiveVerifyOutcome,
+    ComplianceRow, ComplianceStatus, DeliveryReceiptOutcome, MonthlyBucket, MonthlyReport,
+    ReceiptMeta, ReceiptPrintInfo, RevisionHistoryEntry,
+};

@@ -361,7 +361,7 @@ pub fn build_context(conn: &Connection, depot_id: i64, mode: &str) -> Result<Mer
     Ok(MergeContext::new(values, variables, entity_tags, &ALIASES).with_lists(lists))
 }
 
-fn type_by_id(conn: &Connection, type_acte_id: i64) -> Result<String> {
+pub(crate) fn type_by_id(conn: &Connection, type_acte_id: i64) -> Result<String> {
     if type_acte_id == 0 {
         return Ok(String::new());
     }

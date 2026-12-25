@@ -19,6 +19,7 @@ matn-arabic = { path = "crates/matn-arabic" }
 matn-authoring = { path = "crates/matn-authoring" }
 matn-domain = { path = "crates/matn-domain" }
 matn-persons = { path = "crates/matn-persons" }
+matn-receipt = { path = "crates/matn-receipt" }
 matn-services = { path = "crates/matn-services" }
 matn-storage = { path = "crates/matn-storage" }
 matn-templates = { path = "crates/matn-templates" }

@@ -100,6 +100,14 @@ impl Vault {
 
     /// Resolve a vault-relative path; anything escaping the root (or
     /// malformed: absolute, `..`, `.`, empty segments) is refused.
+    /// Whether a vault entry exists (no decryption attempted).
+    pub fn exists(&self, rel_path: &str) -> bool {
+        match self.path(rel_path) {
+            Ok(p) => p.is_file(),
+            Err(_) => false,
+        }
+    }
+
     pub fn path(&self, rel_path: &str) -> Result<PathBuf> {
         let rejected = || msg(format!("مسار خارج الخزنة مرفوض: {rel_path} (SEC-01)"));
         let raw = rel_path.replace('\\', "/");
