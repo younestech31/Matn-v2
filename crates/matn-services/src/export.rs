@@ -211,7 +211,11 @@ pub fn export_document(
     };
     let vr = matn_validation::validate_render(&report, Some(&scanned), &opts);
     if !vr.ok() {
-        let errs: Vec<String> = vr.errors().iter().map(|issue| format_issue(*issue)).collect();
+        let errs: Vec<String> = vr
+            .errors()
+            .iter()
+            .map(|issue| format_issue(*issue))
+            .collect();
         return Err(msg(format!(
             "الوثيقة تحتوي مشاكل تمنع التصدير: {}",
             errs.join(" | ")
