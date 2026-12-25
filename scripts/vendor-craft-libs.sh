@@ -276,7 +276,7 @@ if ui_manifest.exists():
             '{ git = "https://github.com/storytold/craft-libs", '
             f'rev = "{revision}" }}'
         )
-        new = f'{{ path = "../../craft-libs/{fonts_build}" }}'
+        new = f'{{ path = "../../../craft-libs/{fonts_build}" }}'
         if old in ui_text:
             ui_text = ui_text.replace(old, new)
             ui_manifest.write_text(ui_text)
