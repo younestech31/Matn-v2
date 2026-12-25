@@ -1,0 +1,9 @@
+[package]
+name = "matn-workspace"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Matn workspace definition: contract-first ribbon tabs, commands and contract outline (std-only)"
+
+[dependencies]

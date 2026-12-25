@@ -1,0 +1,17 @@
+[package]
+name = "matn"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "مَتْن command-line smoke tool: tafqeet, pagination, workspace tabs, sample rendering"
+
+[[bin]]
+name = "matn"
+path = "src/main.rs"
+
+[dependencies]
+matn-arabic = { workspace = true }
+matn-domain = { workspace = true }
+matn-tokens = { workspace = true }
+matn-workspace = { workspace = true }

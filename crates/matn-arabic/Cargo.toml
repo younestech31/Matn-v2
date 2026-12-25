@@ -1,0 +1,9 @@
+[package]
+name = "matn-arabic"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Arabic tafqeet engine: numbers, amounts, dates, areas, feminine page ordinals (std-only)"
+
+[dependencies]
