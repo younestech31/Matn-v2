@@ -375,7 +375,7 @@ mod tests {
         let root = test_root("sealed");
         let dek: Vec<u8> = (0..32u8).collect();
         let vault = Vault::sealed(&root, dek.clone()).unwrap();
-        let stored = vault.store(b"عقد سري", "docx", None).unwrap();
+        let stored = vault.store("عقد سري".as_bytes(), "docx", None).unwrap();
         assert!(vault.encrypted_on_disk(&stored.rel_path).unwrap());
         assert_eq!(vault.read(&stored.rel_path, None).unwrap(), "عقد سري".as_bytes());
         let inv = vault.inventory().unwrap();
@@ -417,7 +417,7 @@ mod tests {
         let vault = Vault::sealed(&root, dek.clone()).unwrap();
         // File sealed with the legacy top-component AAD ("docs").
         let rel = "docs/ab/legacy.docs";
-        let blob = seal_with_nonce(&dek, &[7u8; 12], b"قديم", b"docs").unwrap();
+        let blob = seal_with_nonce(&dek, &[7u8; 12], "قديم".as_bytes(), b"docs").unwrap();
         let path = vault.path(rel).unwrap();
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, &blob).unwrap();
