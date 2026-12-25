@@ -22,6 +22,10 @@
 | `draft_service.validate_variables` | `matn-validation::validate_variables` | منقول |
 | `docx_engine.RenderReport` | `matn-validation::RenderReport` | منقول (الاستخراج من DOCX يبقى مع طبقة WordCraft في المرحلة 2) |
 | `persons.py` (وسوم أشخاص/شركات/مركبات، فقرات أطراف) | `matn-persons` | منقول |
+| `arabic_linguist.py` (مراجع حتمي: مسافات/ترقيم/تكرار/مطابقة جماعية) | `matn-authoring::linguist_review` | منقول |
+| `draft_service.draft_readiness` (نواة القرار) | `matn-validation::draft_readiness_core` | منقول (المدخلات: أخطاء متغيرات + حالة نسخة العمل + قابلية الاعتماد) |
+| `library.py` (سجل 26 نوعًا + تحقق القوالب الـ17) | `matn-templates` | منقول؛ القوالب الـ17 ومانيفستها محمولة بايتًا ببايت في `assets/templates/` |
+| `receipt.py` (وصل تسليم DOCX حتمي) | `matn-receipt` | منقول (ZIP مخزّن بدل مضغوط؛ نفس XML والحتمية) |
 | `today.py` (لوحة اليوم بأولوية الدورة) | `matn-today` | منقول (المدخلات بيانات صافية بدل استعلامات محرك) |
 | `limits.py` (15 حدًّا معلنًا) | `matn-domain::limits` | منقول |
 | سلسلتا الترقيم والتدقيق (hash-chain) + بصمة المسوّدة + SHA-256 | `matn-domain::{chain,fingerprint,sha256}` | منقول (SHA-256 خالص std) |
@@ -88,7 +92,9 @@ crates/matn-tokens    ← رموز القوالب ومرشحات التفقيط
 crates/matn-arabic    ← التفقيط والتواريخ والترقيم واللغويات
 crates/matn-workspace ← أساسيات مساحة العمل (مرحلة 0)
 crates/matn-storage   ← SQLite (DDL منقول؛ rusqlite لاحقًا)
-vendor/wordcraft      ← نواة الوثائق (تُورَّد في المرحلة 1 — لم تُورَّد بعد)
+crates/matn-templates ← سجل القوالب الرسمية (26 نوعًا/17 قالبًا محمولًا)
+crates/matn-receipt   ← وصل تسليم DOCX حتمي
+vendor/wordcraft      ← نواة الوثائق (مورّدة عند 18b29644…؛ craft-libs بالسكربت)
 ```
 
 ## 4) القيود الحالية والخطوات التالية بالترتيب
@@ -97,9 +103,14 @@ vendor/wordcraft      ← نواة الوثائق (تُورَّد في المر�
    مغلقة عن rustup/crates.io. في بيئة Rust ≥ 1.95:
    `cargo test --workspace` ثم إصلاح أي أخطاء ترجمة تظهر
    (خاصة: مراجعة `linguist.rs` و`editor_ops.rs` أول مرة).
-2. **توريد WordCraft:** نسخ `Upstream` المثبّتة
-   (`docs/UPSTREAM.md`) إلى `vendor/wordcraft` + `vendor/craft-libs`
-   عند المراجعة المثبّتة `c09cc994…`، ثم بناء الأصل دون تعديل.
+2. **توريد WordCraft — تم (2026-12-25):** `vendor/wordcraft` عند
+   `18b29644…` (40MB، انظر `vendor/wordcraft/VENDOR.md` للاستثناءات).
+   `vendor/craft-libs`: الإغلاق أُعيد حسابه عند المراجعة المثبّتة
+   `c09cc994…` — **252 حزمة / 124.7MiB خامًا / 96.9MiB مجردًا** (تبعيات
+   عادية فقط، بلا dev) — والإجراء الكامل مكتوب في
+   `scripts/vendor-craft-libs.sh` (يشمل فوركات `[patch]`؛ فورك egui
+   يبقى git لمرحلة لاحقة). خطوة البناء الأول للأصل دون تعديل تبقى
+   لأول بيئة Rust.
 3. **`matn-storage` التنفيذي:** إضافة `rusqlite` (bundled) +
    مشغّل ترحيلات + مستودعات مطابقة `repos.py`.
 4. **خدمات التنسيق** (§2أ) بالترتيب: مستودعات ← مسوّدة ← اعتماد ←

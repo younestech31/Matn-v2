@@ -10,6 +10,12 @@
 //!    to the template — both produce warnings when present.
 
 pub mod editor_ops;
+pub mod linguist_review;
+
+pub use linguist_review::{
+    analyze as linguist_analyze, apply_suggestions, clean_spacing, dedup_prepositions, BoundRole, LinguistReport,
+    Suggestion as LinguistSuggestion, VariableTypeInfo,
+};
 
 use matn_tokens::{apply_filter, scan_with, Syntax, Token};
 use std::collections::BTreeMap;

@@ -548,6 +548,105 @@ pub fn no_draft_validation() -> VariableValidation {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Draft readiness core (draft_service.draft_readiness, pure decision part)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadinessItem {
+    pub field: String,
+    pub name: String,
+    pub code: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadinessWarning {
+    pub field: String,
+    pub code: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Readiness {
+    pub ok: bool,
+    pub approvable: bool,
+    pub blocking: Vec<ReadinessItem>,
+    pub warnings: Vec<ReadinessWarning>,
+    pub headline: String,
+}
+
+/// Continuous readiness check for a draft. `markdown: None` = no draft yet.
+/// `working_copy_stale` and `approvable` come from the working-copy and
+/// lifecycle-gate services; the headline/blocking logic is identical to
+/// the reference.
+pub fn draft_readiness_core(
+    markdown: Option<&str>,
+    var_errors: &[VariableError],
+    working_copy_stale: bool,
+    approvable: bool,
+) -> Readiness {
+    let Some(markdown) = markdown else {
+        let message = reason_ar("no-draft");
+        return Readiness {
+            ok: false,
+            approvable: false,
+            blocking: vec![ReadinessItem {
+                field: String::new(),
+                name: String::new(),
+                code: "no-draft".into(),
+                message: message.clone(),
+            }],
+            warnings: Vec::new(),
+            headline: message,
+        };
+    };
+
+    let mut blocking: Vec<ReadinessItem> = Vec::new();
+    let doc = matn_authoring::parse(markdown, false);
+    if doc.clauses.is_empty() {
+        blocking.push(ReadinessItem {
+            field: String::new(),
+            name: String::new(),
+            code: "no-clauses".into(),
+            message: reason_ar("no-clauses"),
+        });
+    }
+    for error in var_errors {
+        blocking.push(ReadinessItem {
+            field: error.name.clone(),
+            name: error.name.clone(),
+            code: error.reason.clone(),
+            message: error.message.clone(),
+        });
+    }
+    let warnings: Vec<ReadinessWarning> = doc
+        .warnings
+        .iter()
+        .map(|w| ReadinessWarning {
+            field: String::new(),
+            code: w.split(':').next().unwrap_or("").to_string(),
+            message: w.clone(),
+        })
+        .collect();
+
+    let headline = if !blocking.is_empty() {
+        if blocking.len() == 1 {
+            "حقل واحد يحتاج إكمالًا".to_string()
+        } else {
+            format!("{} حقول تحتاج إكمالًا", blocking.len())
+        }
+    } else if approvable {
+        "المسوّدة ونسخة العمل جاهزتان للاعتماد".to_string()
+    } else if working_copy_stale {
+        "تغيّرت المسوّدة — أعد تحميل نسخة العمل للمراجعة قبل الاعتماد".to_string()
+    } else {
+        "المسوّدة مكتملة — حمّل نسخة العمل للمراجعة قبل الاعتماد".to_string()
+    };
+
+    Readiness { ok: blocking.is_empty(), approvable, blocking, warnings, headline }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -635,5 +734,46 @@ mod tests {
         assert!(reasons.contains(&"not-a-date"));
         assert!(reasons.contains(&"empty"));
         assert!(!reasons.contains(&"amount-filter"));
+    }
+
+    #[test]
+    fn readiness_headlines() {
+        // No draft at all.
+        let none = draft_readiness_core(None, &[], false, false);
+        assert!(!none.ok);
+        assert_eq!(none.blocking[0].code, "no-draft");
+        assert_eq!(none.headline, "لا توجد مسوّدة لهذا الملف — ابدأ التحرير من نموذج");
+
+        // One blocking field (singular headline).
+        let errs = vec![VariableError {
+            name: "الثمن".into(),
+            vtype: "amount".into(),
+            reason: "empty".into(),
+            message: reason_ar("empty"),
+        }];
+        let one = draft_readiness_core(Some("# أ\nنص [الثمن]"), &errs, false, false);
+        assert!(!one.ok);
+        assert_eq!(one.headline, "حقل واحد يحتاج إكمالًا");
+        assert_eq!(one.blocking[0].code, "empty");
+
+        // Two blocking fields (plural headline).
+        let two_errs = vec![errs[0].clone(), errs[0].clone()];
+        let two = draft_readiness_core(Some("# أ\nنص"), &two_errs, false, false);
+        assert_eq!(two.headline, "2 حقول تحتاج إكمالًا");
+
+        // Clean + approvable / stale working copy / needs upload.
+        let ready = draft_readiness_core(Some("# أ\nنص كامل"), &[], false, true);
+        assert!(ready.ok && ready.approvable);
+        assert_eq!(ready.headline, "المسوّدة ونسخة العمل جاهزتان للاعتماد");
+
+        let stale = draft_readiness_core(Some("# أ\nنص كامل"), &[], true, false);
+        assert_eq!(stale.headline, "تغيّرت المسوّدة — أعد تحميل نسخة العمل للمراجعة قبل الاعتماد");
+
+        let upload = draft_readiness_core(Some("# أ\nنص كامل"), &[], false, false);
+        assert_eq!(upload.headline, "المسوّدة مكتملة — حمّل نسخة العمل للمراجعة قبل الاعتماد");
+
+        // Empty document blocks as no-clauses before variable errors.
+        let empty_doc = draft_readiness_core(Some(""), &[], false, false);
+        assert_eq!(empty_doc.blocking[0].code, "no-clauses");
     }
 }
