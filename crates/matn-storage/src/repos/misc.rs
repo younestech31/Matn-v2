@@ -540,7 +540,7 @@ pub fn save_office(conn: &Connection, o: &OfficeRow) -> Result<OfficeRow> {
 }
 
 pub fn setting_get(conn: &Connection, key: &str, default: Option<&str>) -> Result<Option<String>> {
-    let value: Option<String> = conn
+    let value: Option<Option<String>> = conn
         .query_row(
             "SELECT value FROM settings WHERE key = ?1",
             params![key],

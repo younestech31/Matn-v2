@@ -201,9 +201,9 @@ mod tests {
         assert_eq!(seq3, 3);
         assert_eq!(prev3, hash2);
 
-        let head = head(&conn, 2026).unwrap().unwrap();
-        assert_eq!(head.last_seq, 3, "head caches the year's last GLOBAL seq");
-        assert_eq!(head.acts, 2);
+        let head_2026 = head(&conn, 2026).unwrap().unwrap();
+        assert_eq!(head_2026.last_seq, 3, "head caches the year's last GLOBAL seq");
+        assert_eq!(head_2026.acts, 2);
         let head25 = head(&conn, 2025).unwrap().unwrap();
         assert_eq!(head25.last_seq, 2);
         assert_eq!(head25.acts, 1);

@@ -6,7 +6,7 @@
 //! so the scan is in-memory either way — the API stays identical when
 //! sealing lands.
 
-use super::{flt, num, opt_num, opt_txt, txt};
+use super::{flt, num, opt_num, txt};
 use crate::error::Result;
 use rusqlite::{params, Connection, OptionalExtension};
 

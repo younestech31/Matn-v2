@@ -245,7 +245,7 @@ pub fn append_archive(
     Ok(conn.last_insert_rowid())
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct IntegrationRefRow {
     pub id: i64,
     pub acte_id: i64,
