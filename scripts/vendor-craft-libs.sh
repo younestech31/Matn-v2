@@ -91,7 +91,7 @@ for manifest in (
     if not manifest.exists():
         continue
     for key, package in dependencies_of(manifest):
-        if key.startswith("craft") or package.startswith("craft"):
+        if (key.startswith("craft") or package.startswith("craft")) and package in name_to_dir:
             seeds.add(package)
 
 missing = sorted(seed for seed in seeds if seed not in name_to_dir)
