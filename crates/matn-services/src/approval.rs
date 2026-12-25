@@ -527,6 +527,7 @@ pub fn advance(
 
 /// Outcome of `approve()`: the sealed attestation row and the stored
 /// vault file identity (reference return dict).
+#[derive(Debug)]
 pub struct ApproveOutcome {
     pub attestation: misc::AttestationRow,
     pub file: matn_domain::vault_names::StoredFile,
@@ -584,7 +585,7 @@ pub fn approve(
         let errs: Vec<String> = vr
             .errors()
             .iter()
-            .map(matn_validation::format_issue)
+            .map(|issue| matn_validation::format_issue(*issue))
             .collect();
         return Err(msg(format!("الوثيقة غير صالحة: {}", errs.join(" | "))));
     }

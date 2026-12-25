@@ -9,9 +9,8 @@
 
 use crate::approval::resolve_signing;
 use crate::numbering::require_depot;
-use matn_arabic::numbers::{
-    amount_to_words_full as amount_words, format_money_2dp, GrammaticalCase,
-};
+use matn_arabic::numbers::{amount_to_words_full, GrammaticalCase};
+use matn_arabic::{format_money_2dp, parse_amount_cents};
 use matn_storage::error::{Result, StorageError};
 use matn_storage::repos::{actes, depots, drafts, misc, persons as person_rows};
 use matn_storage::utcnow;
@@ -63,7 +62,7 @@ pub fn today_iso() -> String {
 fn money_cents(value: f64) -> i128 {
     // Decimal(str(value)) semantics: shortest-repr decimal → exact cents.
     let text = format!("{value}");
-    matn_arabic::numbers::parse_amount_cents(&text).unwrap_or(0)
+    parse_amount_cents(&text).unwrap_or(0)
 }
 
 fn money_plain(cents: i128) -> String {
@@ -84,7 +83,7 @@ fn khoms_cents(cents: i128) -> i128 {
 }
 
 fn amount_words(cents: i128) -> String {
-    amount_words(
+    amount_to_words_full(
         &money_plain(cents),
         "دينار جزائري",
         true,
@@ -119,13 +118,10 @@ fn office_values(office: &misc::OfficeRow) -> BTreeMap<String, String> {
         "notaire_qualite",
         &format!("موثق بـ {}", office.wilaya),
     );
-    put(
-        &mut values,
-        "office_tel_fax",
-        format!("{} / {}", office.tel, office.fax)
-            .trim_matches(|c| c == ' ' || c == '/')
-            .to_string(),
-    );
+    let tel_fax = format!("{} / {}", office.tel, office.fax)
+        .trim_matches(|c| c == ' ' || c == '/')
+        .to_string();
+    put(&mut values, "office_tel_fax", &tel_fax);
     values
 }
 

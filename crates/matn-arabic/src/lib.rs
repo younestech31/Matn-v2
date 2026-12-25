@@ -18,7 +18,7 @@ pub use dates::{
 };
 pub use linguist::{agree_phrase, inflect, role_label, tafqeet, ROLE_LABELS_AR};
 pub use numbers::{amount_to_words, amount_to_words_full, number_to_words, GrammaticalCase};
-pub use pagination::{format_page_label, page_ordinal_feminine};
+pub use pagination::{format_page_label, page_ordinal_feminine, page_ordinal_feminine_with_max};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArabicError(pub String);

@@ -685,8 +685,8 @@ fn num_json<T: Into<f64>>(v: T) -> JsonValue {
 pub(crate) fn row_to_json(row: &rusqlite::Row<'_>) -> rusqlite::Result<JsonValue> {
     use rusqlite::types::ValueRef;
     let mut pairs = Vec::new();
-    for (i, name) in row.column_names().iter().enumerate() {
-        let v = match row.as_ref().get(i)? {
+    for (i, name) in row.as_ref().column_names().iter().enumerate() {
+        let v = match row.get_ref(i)? {
             ValueRef::Null => JsonValue::Null,
             ValueRef::Integer(n) => JsonValue::Number(n as f64),
             ValueRef::Real(f) => JsonValue::Number(f),

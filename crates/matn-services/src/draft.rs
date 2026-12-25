@@ -209,13 +209,15 @@ pub fn simple_diff(old_text: &str, new_text: &str) -> String {
                 .find_map(|op| match op {
                     DiffOp::Insert(j) => {
                         // number of old lines before this op
-                        ops[..ops
-                            .iter()
-                            .position(|o| *o == DiffOp::Insert(*j))
-                            .unwrap_or(0)]
-                            .iter()
-                            .filter(|op| matches!(op, DiffOp::Equal(_, _) | DiffOp::Delete(_)))
-                            .count()
+                        Some(
+                            ops[..ops
+                                .iter()
+                                .position(|o| *o == DiffOp::Insert(*j))
+                                .unwrap_or(0)]
+                                .iter()
+                                .filter(|op| matches!(op, DiffOp::Equal(_, _) | DiffOp::Delete(_)))
+                                .count(),
+                        )
                     }
                     _ => None,
                 })
@@ -225,13 +227,15 @@ pub fn simple_diff(old_text: &str, new_text: &str) -> String {
             group
                 .iter()
                 .find_map(|op| match op {
-                    DiffOp::Delete(i) => ops[..ops
-                        .iter()
-                        .position(|o| *o == DiffOp::Delete(*i))
-                        .unwrap_or(0)]
-                        .iter()
-                        .filter(|op| matches!(op, DiffOp::Equal(_, _) | DiffOp::Insert(_)))
-                        .count(),
+                    DiffOp::Delete(i) => Some(
+                        ops[..ops
+                            .iter()
+                            .position(|o| *o == DiffOp::Delete(*i))
+                            .unwrap_or(0)]
+                            .iter()
+                            .filter(|op| matches!(op, DiffOp::Equal(_, _) | DiffOp::Insert(_)))
+                            .count(),
+                    ),
                     _ => None,
                 })
                 .unwrap_or(0)

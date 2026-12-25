@@ -1671,7 +1671,7 @@ fn expand_block_inner(
                 .into_iter()
                 .collect();
             replace_in_paragraph(&mut clone, &map, ctx, report, part, None)?;
-            produced.push(Node::Element(Box::new(clone)));
+            produced.push(Node::Element(clone));
             continue;
         }
         if mk.as_deref() == Some("clause") {
@@ -1681,7 +1681,7 @@ fn expand_block_inner(
                     .into_iter()
                     .collect();
                 replace_in_paragraph(&mut clone, &map, ctx, report, part, None)?;
-                produced.push(Node::Element(Box::new(clone)));
+                produced.push(Node::Element(clone));
             }
             continue;
         }
@@ -1696,7 +1696,7 @@ fn expand_block_inner(
                 .into_iter()
                 .collect();
                 replace_in_paragraph(&mut clone, &map, ctx, report, part, None)?;
-                produced.push(Node::Element(Box::new(clone)));
+                produced.push(Node::Element(clone));
             }
             continue;
         }
@@ -1707,7 +1707,7 @@ fn expand_block_inner(
                 .collect();
             replace_in_paragraph(&mut clone, &map, ctx, report, part, None)?;
         }
-        produced.push(Node::Element(Box::new(clone)));
+        produced.push(Node::Element(clone));
     }
     Ok(produced)
 }
