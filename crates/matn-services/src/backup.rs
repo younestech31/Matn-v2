@@ -22,7 +22,7 @@
 
 use crate::docx_engine::{crc32, zip_entry_data, zip_read_entries, ZipEntry};
 use matn_storage::audit::{append as audit_append, VaultState};
-use matn_storage::crypto::{is_sealed, pack_backup_container, unpack_backup_container, MAGIC_BACKUP};
+use matn_storage::crypto::{is_sealed, pack_backup_container, unpack_backup_container, Keyring, MAGIC_BACKUP};
 use matn_storage::error::{Result, StorageError};
 use matn_storage::json::{stringify_pretty, JsonValue};
 use matn_storage::repos::misc;
@@ -165,6 +165,19 @@ pub fn backup(
     crypto: Option<&BackupCrypto<'_>>,
     actor: &str,
 ) -> Result<BackupOutcome> {
+    // A configured keyring means database fields may contain protected
+    // personal data. Never emit an unencrypted archive just because a
+    // caller omitted the optional BackupCrypto argument.
+    if Keyring::new().configured(conn)? && crypto.is_none() {
+        return Err(msg(
+            "التشفير مفعّل في قاعدة البيانات: لا يمكن إنشاء نسخة احتياطية غير مشفّرة. افتح الخزنة ومرّر مادة التشفير لإنشاء نسخة .ceb.",
+        ));
+    }
+    if crypto.is_some() && dest_is_zip {
+        return Err(msg(
+            "التشفير مفعّل: لا تُنشأ نسخة ZIP غير مشفّرة.              النسخة الاحتياطية تُكتب دائمًا حاوية .ceb مشفّرة              (لا يوجد مسار تصدير صريح في هذه النسخة).",
+        ));
+    }
     if let Some(parent) = dest.parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent).map_err(io_msg)?;
@@ -226,13 +239,6 @@ pub fn backup(
     let files_count = manifest.len() as i64;
 
     let (out_bytes, encrypted, warning) = if let Some(c) = crypto {
-        if dest_is_zip {
-            return Err(msg(
-                "التشفير مفعّل: لا تُنشأ نسخة ZIP غير مشفّرة. \
-                 النسخة الاحتياطية تُكتب دائمًا حاوية .ceb مشفّرة \
-                 (لا يوجد مسار تصدير صريح في هذه النسخة).",
-            ));
-        }
         let meta = JsonValue::Object(vec![
             ("files".to_string(), JsonValue::Number(files_count as f64)),
             ("created_at".to_string(), JsonValue::String(matn_storage::utcnow())),
@@ -799,5 +805,26 @@ mod tests {
         assert!(out.encrypted);
         assert!(out.warning.is_none());
         let _ = std::fs::remove_dir_all(&base);
+    } 
+    #[test]
+    fn configured_keyring_refuses_plain_backup_when_crypto_is_omitted() {
+        let (conn, vault, base) = setup("configured-no-plain");
+        let mut keyring = matn_storage::crypto::Keyring::new();
+        keyring
+            .setup_with_iterations(&conn, "عبارة مرور الاختبار", 1000)
+            .unwrap();
+        assert!(keyring.configured(&conn).unwrap());
+        drop(keyring);
+
+        let data_dir = base.join("data");
+        let dest = base.join("out").join("plain.zip");
+        let err = backup(&conn, &vault, &data_dir, &dest, false, None, "local")
+            .unwrap_err()
+            .to_string();
+
+        assert!(err.contains("التشفير مفعّل"), "unexpected: {err}");
+        assert!(!dest.exists(), "a plaintext backup must not be written");
+        let _ = std::fs::remove_dir_all(&base);
     }
+
 }
