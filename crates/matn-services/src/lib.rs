@@ -10,7 +10,13 @@
 
 pub mod approval;
 pub mod depot;
+pub mod draft;
 pub mod numbering;
+
+pub use draft::{
+    brouillon_view, create_modele, exclusions, modele_labels, restore_snapshot, save_draft, set_exclusions,
+    set_variable, simple_diff, snapshot_history, snapshot_view, start_draft, variable_values, DraftView,
+};
 
 pub use approval::{
     advance, build_rel_path, compute_draft_fingerprint, evaluate, lifecycle_context, next_step,

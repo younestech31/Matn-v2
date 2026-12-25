@@ -509,6 +509,58 @@ pub struct ModeleRow {
     pub created_at: String,
 }
 
+pub fn modele_create(
+    conn: &Connection,
+    type_acte_id: i64,
+    label: &str,
+    markdown: &str,
+    direction: &str,
+    source: &str,
+) -> Result<i64> {
+    conn.execute(
+        "INSERT INTO act_modele(type_acte_id, label, markdown, direction, source, created_at) \
+         VALUES(?1, ?2, ?3, ?4, ?5, ?6)",
+        params![type_acte_id, label, markdown, direction, source, utcnow()],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+pub fn modele_get(conn: &Connection, id: i64) -> Result<Option<ModeleRow>> {
+    Ok(conn
+        .query_row(
+            "SELECT id, type_acte_id, label, markdown, direction, source, created_at \
+             FROM act_modele WHERE id = ?1",
+            params![id],
+            |row| {
+                Ok(ModeleRow {
+                    id: row.get("id")?,
+                    type_acte_id: num(row, "type_acte_id")?,
+                    label: txt(row, "label")?,
+                    markdown: txt(row, "markdown")?,
+                    direction: txt(row, "direction")?,
+                    source: txt(row, "source")?,
+                    created_at: txt(row, "created_at")?,
+                })
+            },
+        )
+        .optional()?)
+}
+
+pub fn clause_create(
+    conn: &Connection,
+    modele_id: i64,
+    position: i64,
+    title: &str,
+    body: &str,
+    include_default: bool,
+) -> Result<i64> {
+    conn.execute(
+        "INSERT INTO clause(modele_id, position, title, body, include_default) VALUES(?1, ?2, ?3, ?4, ?5)",
+        params![modele_id, position, title, body, i64::from(include_default)],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
 pub fn modeles_for_type(conn: &Connection, type_acte_id: i64) -> Result<Vec<ModeleRow>> {
     let mut stmt = conn.prepare(
         "SELECT id, type_acte_id, label, markdown, direction, source, created_at \

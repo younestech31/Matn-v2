@@ -80,7 +80,7 @@ fn wc_disk_sha(root: &Path, rel_path: &str) -> Option<String> {
     Some(matn_domain::sha256_hex(&bytes))
 }
 
-fn signing_entries(conn: &Connection, depot_id: i64) -> Result<Vec<SigningDateEntry>> {
+pub(crate) fn signing_entries(conn: &Connection, depot_id: i64) -> Result<Vec<SigningDateEntry>> {
     Ok(depots::signing_dates_for_depot(conn, depot_id)?
         .into_iter()
         .map(|s| SigningDateEntry {
@@ -91,6 +91,15 @@ fn signing_entries(conn: &Connection, depot_id: i64) -> Result<Vec<SigningDateEn
             is_designated: s.is_designated != 0,
         })
         .collect())
+}
+
+/// Full signing resolution for a depot (office default setting +
+/// depot override), as `resolve_signing_date(depot_id)` in the reference.
+pub(crate) fn resolve_signing(conn: &Connection, depot: &depots::DepotRow) -> Result<matn_domain::signing::ResolvedSigning> {
+    let default_rule = misc::setting_get(conn, "signing.date_rule", Some("last"))?
+        .unwrap_or_else(|| "last".to_string());
+    let entries = signing_entries(conn, depot.id)?;
+    Ok(resolve_signing_date(&default_rule, &depot.signing_date_rule, &entries, None))
 }
 
 fn resolved_signing_rule(conn: &Connection, depot: &depots::DepotRow) -> String {
@@ -105,7 +114,7 @@ fn resolved_signing_rule(conn: &Connection, depot: &depots::DepotRow) -> String 
 }
 
 /// Draft exclusions (clause positions) from settings JSON.
-fn draft_exclusions(conn: &Connection, draft_id: i64) -> Vec<i64> {
+pub(crate) fn draft_exclusions(conn: &Connection, draft_id: i64) -> Vec<i64> {
     let key = format!("draft.excluded.{draft_id}");
     match misc::setting_get_json(conn, &key, JsonValue::Array(Vec::new())) {
         Ok(JsonValue::Array(items)) => items.iter().filter_map(|v| v.as_i64()).collect(),
