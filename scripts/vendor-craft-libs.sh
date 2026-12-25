@@ -128,9 +128,30 @@ print(f"closure: {len(closure)} crates")
 for required in ("craft-zip", "craft-docx", "craft-codepage", "craft-fonts-build"):
     print(f"required {required}: {'included' if required in closure else 'not in selected closure'}")
 
-# Only Git-backed patch entries from Craft-libs need their source directories copied.
-patches = wc_manifest.get("patch", {}).get("crates-io", {}) or {}
+# Every vendor/* directory listed by the pinned Craft-libs workspace is
+# part of the path-dependency closure, even when the dependency is only
+# optional or referenced by another vendored crate (e.g. bzip2-rs).
+pinned_workspace = tomllib.loads((cl_root / "Cargo.toml").read_text()).get("workspace", {})
 patch_rows = []
+seen_patch_packages = set()
+for relative in pinned_workspace.get("exclude", []) or []:
+    if not isinstance(relative, str) or not relative.startswith("vendor/"):
+        continue
+    candidate = cl_root / relative
+    if not candidate.is_dir():
+        raise SystemExit(f"pinned Craft-libs vendor directory missing: {relative}")
+    manifest = candidate / "Cargo.toml"
+    if not manifest.is_file():
+        raise SystemExit(f"pinned Craft-libs vendor manifest missing: {relative}/Cargo.toml")
+    package = tomllib.loads(manifest.read_text()).get("package", {}).get("name")
+    if not package:
+        raise SystemExit(f"no package name in pinned Craft-libs vendor manifest: {relative}")
+    if package not in seen_patch_packages:
+        patch_rows.append(f"{package}\t{candidate}")
+        seen_patch_packages.add(package)
+
+# Also copy Craft-libs Git patch forks when present in WordCraft's patch table.
+patches = wc_manifest.get("patch", {}).get("crates-io", {}) or {}
 for name, value in patches.items():
     if not isinstance(value, dict):
         continue
@@ -139,12 +160,14 @@ for name, value in patches.items():
     for base in ("vendor", "crates"):
         candidate = cl_root / base / name
         if candidate.is_dir():
-            patch_rows.append(f"{name}\t{candidate}")
+            if name not in seen_patch_packages:
+                patch_rows.append(f"{name}\t{candidate}")
+                seen_patch_packages.add(name)
             break
     else:
         raise SystemExit(f"Craft-libs patch crate missing at pinned revision: {name}")
 pathlib.Path(os.environ["PATCHDIRS"]).write_text("\n".join(patch_rows) + "\n")
-print(f"patch forks: {len(patch_rows)}")
+print(f"pinned vendor/patch directories: {len(patch_rows)}")
 PY
 
 copy_crate_tree() {
