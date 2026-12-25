@@ -270,17 +270,37 @@ print(f"rewrote {first + second} Craft-libs Git dependencies")
 ui_manifest = pathlib.Path(sys.argv[4])
 if ui_manifest.exists():
     ui_text = ui_manifest.read_text()
+    original_ui_text = ui_text
     fonts_build = locations.get("craft-fonts-build")
     if fonts_build:
-        old = (
+        old_plain = (
             '{ git = "https://github.com/storytold/craft-libs", '
             f'rev = "{revision}" }}'
         )
-        new = f'{{ path = "../../../craft-libs/{fonts_build}" }}'
-        if old in ui_text:
-            ui_text = ui_text.replace(old, new)
+        old_subset = (
+            '{ git = "https://github.com/storytold/craft-libs", '
+            f'rev = "{revision}", features = ["subset"] }}'
+        )
+        new_plain = f'{{ path = "../../../craft-libs/{fonts_build}" }}'
+        new_subset = (
+            f'{{ path = "../../../craft-libs/{fonts_build}", '
+            'features = ["subset"] }'
+        )
+        ui_text = ui_text.replace(old_subset, new_subset)
+        ui_text = ui_text.replace(old_plain, new_plain)
+        # Normalize the bad two-level path left by earlier vendor-script runs.
+        # ui-egui lives at vendor/wordcraft/crates/ui-egui, so three
+        # parent traversals are required to reach vendor/craft-libs.
+        ui_text = ui_text.replace(
+            'path = "../../craft-libs/',
+            'path = "../../../craft-libs/',
+        )
+        if ui_text == original_ui_text and "craft-fonts-build" in ui_text:
+            if 'path = "../../../craft-libs/' not in ui_text:
+                raise SystemExit("ui-egui craft-fonts-build path was not normalized")
+        if ui_text != original_ui_text:
             ui_manifest.write_text(ui_text)
-            print("rewrote ui-egui craft-fonts-build dependency")
+            print("normalized ui-egui craft-fonts-build path")
 PY
 
 echo ">> Craft-libs vendoring complete"
