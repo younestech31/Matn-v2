@@ -11,6 +11,7 @@
 pub mod approval;
 pub mod depot;
 pub mod docx_engine;
+pub mod docx_pagination;
 pub mod draft;
 pub mod numbering;
 pub mod rendering;
@@ -19,6 +20,11 @@ pub use docx_engine::{
     normalize_template, render, rendered_paragraphs, rendered_text_tokens, template_token_stream,
     template_tokens, ClauseText, NormalizeFinding, RenderedParagraph, RenderedTextTokens,
     TemplateInventory,
+};
+pub use docx_pagination::{
+    apply_dynamic_pagination, build_pagination_paragraph, build_pagination_runs, detect_static_page_labels,
+    evaluate_word_fields, field_nesting_depth, inspect_template_layout, is_static_page_label,
+    strip_static_page_labels, LayoutInfo, PaginationMeta, StaticLabelHit, DEFAULT_MAX_ORDINAL_PAGES,
 };
 pub use rendering::{build_context, clauses_for, fmt_date, render_preview, template_bytes, today_iso};
 

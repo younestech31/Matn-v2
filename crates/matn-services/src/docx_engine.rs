@@ -73,7 +73,7 @@ pub struct Element {
 }
 
 impl Element {
-    fn new(uri: &str, local: &str, prefix: &str) -> Self {
+pub(crate) fn new(uri: &str, local: &str, prefix: &str) -> Self {
         Element {
             name: XmlName { uri: uri.to_string(), local: local.to_string() },
             prefix: prefix.to_string(),
@@ -82,27 +82,27 @@ impl Element {
             children: Vec::new(),
         }
     }
-    fn w(local: &str) -> Self {
+pub(crate) fn w(local: &str) -> Self {
         Element::new(W_NS, local, "w")
     }
-    fn is_w(&self, local: &str) -> bool {
+pub(crate) fn is_w(&self, local: &str) -> bool {
         self.name.uri == W_NS && self.name.local == local
     }
-    fn get_attr(&self, uri: &str, local: &str) -> Option<&str> {
+pub(crate) fn get_attr(&self, uri: &str, local: &str) -> Option<&str> {
         self.attrs.iter().find(|(n, _, _)| n.uri == uri && n.local == local).map(|(_, _, v)| v.as_str())
     }
-    fn set_attr(&mut self, uri: &str, local: &str, prefix: &str, value: &str) {
+pub(crate) fn set_attr(&mut self, uri: &str, local: &str, prefix: &str, value: &str) {
         if let Some(slot) = self.attrs.iter_mut().find(|(n, _, _)| n.uri == uri && n.local == local) {
             slot.2 = value.to_string();
             return;
         }
         self.attrs.push((XmlName { uri: uri.to_string(), local: local.to_string() }, prefix.to_string(), value.to_string()));
     }
-    fn remove_attr(&mut self, uri: &str, local: &str) {
+pub(crate) fn remove_attr(&mut self, uri: &str, local: &str) {
         self.attrs.retain(|(n, _, _)| !(n.uri == uri && n.local == local));
     }
     /// Direct text content (for `w:t` nodes).
-    fn text_content(&self) -> String {
+pub(crate) fn text_content(&self) -> String {
         let mut out = String::new();
         for c in &self.children {
             if let Node::Text(t) = c {
@@ -113,9 +113,9 @@ impl Element {
     }
 }
 
-struct ParsedDoc {
-    root: Element,
-    root_decls: Vec<(String, String)>, // (prefix, uri) in source order
+pub(crate) struct ParsedDoc {
+    pub(crate) root: Element,
+    pub(crate) root_decls: Vec<(String, String)>, // (prefix, uri) in source order
 }
 
 fn decode_entities(s: &str) -> String {
@@ -172,7 +172,7 @@ fn normalize_text(s: &str) -> String {
     s.replace("\r\n", "\n").replace('\r', "\n")
 }
 
-fn parse_xml(data: &[u8]) -> Result<ParsedDoc> {
+pub(crate) fn parse_xml(data: &[u8]) -> Result<ParsedDoc> {
     let text = std::str::from_utf8(data).map_err(|_| msg("أجزاء OOXML ليست UTF-8"))?;
     let bytes = text.as_bytes();
     let mut pos = 0usize;
@@ -425,7 +425,7 @@ fn qname_of(prefix: &str, local: &str) -> String {
     }
 }
 
-fn serialize_xml(doc: &ParsedDoc) -> Vec<u8> {
+pub(crate) fn serialize_xml(doc: &ParsedDoc) -> Vec<u8> {
     let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
     // Re-emit every root declaration (Word refuses a part whose
     // mc:Ignorable names an undeclared prefix), then any namespace the
@@ -509,17 +509,17 @@ fn write_element(el: &Element, extra_decls: &[(String, String)], is_root: bool, 
 // ZIP reading (inflate) and writing (stored-block deflate)
 // ---------------------------------------------------------------------------
 
-struct ZipEntry {
-    name: String,
-    method: u16,
-    crc: u32,
-    comp: Vec<u8>,
-    uncomp_size: u32,
-    dos_time: u16,
-    dos_date: u16,
+pub(crate) struct ZipEntry {
+    pub(crate) name: String,
+    pub(crate) method: u16,
+    pub(crate) crc: u32,
+    pub(crate) comp: Vec<u8>,
+    pub(crate) uncomp_size: u32,
+    pub(crate) dos_time: u16,
+    pub(crate) dos_date: u16,
 }
 
-fn crc32(data: &[u8]) -> u32 {
+pub(crate) fn crc32(data: &[u8]) -> u32 {
     let mut table = [0u32; 256];
     for (i, slot) in table.iter_mut().enumerate() {
         let mut c = i as u32;
@@ -542,7 +542,7 @@ fn read_u32(d: &[u8], o: usize) -> u32 {
     u32::from_le_bytes([d[o], d[o + 1], d[o + 2], d[o + 3]])
 }
 
-fn zip_read_entries(data: &[u8]) -> Result<Vec<ZipEntry>> {
+pub(crate) fn zip_read_entries(data: &[u8]) -> Result<Vec<ZipEntry>> {
     if data.len() < 22 {
         return Err(msg("ملف ZIP تالف: قصير جدًا"));
     }
@@ -596,7 +596,7 @@ fn zip_read_entries(data: &[u8]) -> Result<Vec<ZipEntry>> {
     Ok(entries)
 }
 
-fn zip_entry_data(e: &ZipEntry) -> Result<Vec<u8>> {
+pub(crate) fn zip_entry_data(e: &ZipEntry) -> Result<Vec<u8>> {
     match e.method {
         0 => Ok(e.comp.clone()),
         8 => inflate(&e.comp),
@@ -604,7 +604,7 @@ fn zip_entry_data(e: &ZipEntry) -> Result<Vec<u8>> {
     }
 }
 
-fn zip_write_entries(entries: &[ZipEntry], payloads: &[(u16, u32, u32, Vec<u8>)]) -> Vec<u8> {
+pub(crate) fn zip_write_entries(entries: &[ZipEntry], payloads: &[(u16, u32, u32, Vec<u8>)]) -> Vec<u8> {
     // payloads[i] = (method, crc, uncomp_size, bytes-to-write) aligned with entries
     let mut out: Vec<u8> = Vec::new();
     let mut central: Vec<Vec<u8>> = Vec::with_capacity(entries.len());
@@ -663,7 +663,7 @@ fn zip_write_entries(entries: &[ZipEntry], payloads: &[(u16, u32, u32, Vec<u8>)]
 }
 
 /// DEFLATE stored-blocks encoding (valid deflate; deterministic).
-fn deflate_stored(data: &[u8]) -> Vec<u8> {
+pub(crate) fn deflate_stored(data: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(data.len() + 5 * (data.len() / 65535 + 1));
     if data.is_empty() {
         return vec![1, 0, 0, 0xFF, 0xFF];
@@ -874,7 +874,7 @@ fn may_hold_tokens(data: &[u8]) -> bool {
 }
 
 /// Joined text of every `w:t` inside the element (runs re-assembled).
-fn subtree_text(el: &Element) -> String {
+pub(crate) fn subtree_text(el: &Element) -> String {
     let mut out = String::new();
     collect_wt_text(el, &mut out);
     out
@@ -891,7 +891,7 @@ fn collect_wt_text(el: &Element, out: &mut String) {
     }
 }
 
-fn set_tnode_text(tnode: &mut Element, text: &str) {
+pub(crate) fn set_tnode_text(tnode: &mut Element, text: &str) {
     tnode.children = if text.is_empty() { Vec::new() } else { vec![Node::Text(text.to_string())] };
     if !text.is_empty() && text != text.trim() {
         tnode.set_attr(XML_NS, "space", "xml", "preserve");

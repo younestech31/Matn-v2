@@ -384,10 +384,8 @@ pub fn template_bytes(key: &str) -> Result<Vec<u8>> {
     }
 }
 
-/// Render a preview document (reference `render_preview`). Dynamic
-/// pagination (`docx_pagination.apply_dynamic_pagination`) is the next
-/// port: when the recipe would paginate and the caller did not opt out,
-/// this returns an error instead of silently skipping pagination.
+/// Render a preview document with recipe-driven dynamic pagination
+/// (reference `render_preview`).
 pub fn render_preview(
     conn: &Connection,
     depot_id: i64,
@@ -404,9 +402,17 @@ pub fn render_preview(
     };
     let (payload, report) = crate::docx_engine::render(&template_bytes(template_key)?, &mut context, &clauses, false, &[])?;
     let should_paginate = apply_pagination.unwrap_or_else(|| recipe.pagination_policy() == "arabic_ordinal_footer");
-    if should_paginate {
-        return Err(msg("ترقيم الصفحات الديناميكي (docx_pagination) غير مُرحَّل بعد"));
-    }
+    let payload = if should_paginate {
+        crate::docx_pagination::apply_dynamic_pagination(
+            &payload,
+            recipe.pagination_policy(),
+            crate::docx_pagination::DEFAULT_MAX_ORDINAL_PAGES,
+            false,
+        )?
+        .0
+    } else {
+        payload
+    };
     Ok((payload, report))
 }
 
