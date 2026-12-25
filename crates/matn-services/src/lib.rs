@@ -13,6 +13,7 @@ pub mod depot;
 pub mod docx_engine;
 pub mod docx_pagination;
 pub mod draft;
+pub mod export;
 pub mod export_tokens;
 pub mod office_templates;
 pub mod numbering;
@@ -27,6 +28,11 @@ pub use docx_pagination::{
     apply_dynamic_pagination, build_pagination_paragraph, build_pagination_runs, detect_static_page_labels,
     evaluate_word_fields, field_nesting_depth, inspect_template_layout, is_static_page_label,
     strip_static_page_labels, LayoutInfo, PaginationMeta, StaticLabelHit, DEFAULT_MAX_ORDINAL_PAGES,
+};
+pub use export::{
+    current_revision, current_revision_attested, export_document, export_pdf, get_generated_file_location,
+    open_file_bytes, render_report_summary, to_pdf, DiagnosticSummary, ExportOutcome, GeneratedFileLocation,
+    PdfExportOutcome, RenderReportSummary,
 };
 pub use export_tokens::{known_export_token, KNOWN_EXPORT_TOKENS};
 pub use office_templates::{

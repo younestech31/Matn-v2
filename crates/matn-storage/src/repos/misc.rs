@@ -250,6 +250,12 @@ pub fn generated_by_uuid(conn: &Connection, uuid: &str) -> Result<Option<Generat
         .optional()?)
 }
 
+pub fn generated_get(conn: &Connection, id: i64) -> Result<Option<GeneratedFileRow>> {
+    Ok(conn
+        .query_row(&format!("SELECT {GENFILE_COLS} FROM generated_file WHERE id = ?1"), params![id], genfile_from)
+        .optional()?)
+}
+
 pub fn generated_by_idem(conn: &Connection, idem_key: &str) -> Result<Option<GeneratedFileRow>> {
     if idem_key.is_empty() {
         return Ok(None);
