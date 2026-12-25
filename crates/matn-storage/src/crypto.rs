@@ -64,7 +64,12 @@ pub fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
 }
 
 /// PBKDF2-HMAC-SHA256 (reference `_derive`).
-pub fn pbkdf2_hmac_sha256(password: &[u8], salt: &[u8], iterations: u32, out_len: usize) -> Vec<u8> {
+pub fn pbkdf2_hmac_sha256(
+    password: &[u8],
+    salt: &[u8],
+    iterations: u32,
+    out_len: usize,
+) -> Vec<u8> {
     let mut out: Vec<u8> = Vec::with_capacity(out_len);
     let mut block_index: u32 = 1;
     while out.len() < out_len {
@@ -138,12 +143,24 @@ const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012
 pub fn b64_encode(data: &[u8]) -> String {
     let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
     for chunk in data.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
         let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
         out.push(B64[(n >> 18) as usize & 63] as char);
         out.push(B64[(n >> 12) as usize & 63] as char);
-        out.push(if chunk.len() > 1 { B64[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if chunk.len() > 2 { B64[n as usize & 63] as char } else { '=' });
+        out.push(if chunk.len() > 1 {
+            B64[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            B64[n as usize & 63] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -227,7 +244,10 @@ pub fn seal_with_nonce(dek: &[u8], nonce: &[u8], plaintext: &[u8], aad: &[u8]) -
     let ct = cipher
         .encrypt(
             Nonce::from_slice(nonce),
-            Payload { msg: plaintext, aad },
+            Payload {
+                msg: plaintext,
+                aad,
+            },
         )
         .map_err(|_| msg("فشل التشفير"))?;
     let mut out: Vec<u8> = Vec::with_capacity(4 + NONCE_LEN + ct.len());
@@ -299,7 +319,11 @@ pub fn seal_cell(dek: &[u8], table: &str, column: &str, value: &str) -> Result<S
     if !should_seal(table, column, value) {
         return Ok(value.to_string());
     }
-    let blob = seal(dek, value.as_bytes(), crate::classify::aad_for(table, column).as_bytes())?;
+    let blob = seal(
+        dek,
+        value.as_bytes(),
+        crate::classify::aad_for(table, column).as_bytes(),
+    )?;
     Ok(b64_encode(&blob))
 }
 
@@ -348,7 +372,9 @@ impl Keyring {
     pub fn require_unlocked(&self) -> Result<Vec<u8>> {
         match &self.dek {
             Some(dek) => Ok(dek.clone()),
-            None => Err(StorageError::Locked("الخزنة مقفلة: أدخل عبارة المرور لفتحها".into())),
+            None => Err(StorageError::Locked(
+                "الخزنة مقفلة: أدخل عبارة المرور لفتحها".into(),
+            )),
         }
     }
 
@@ -372,7 +398,12 @@ impl Keyring {
         self.setup_with_iterations(conn, passphrase, KDF_ITERATIONS_DEFAULT)
     }
 
-    pub fn setup_with_iterations(&mut self, conn: &Connection, passphrase: &str, iterations: u32) -> Result<Vec<u8>> {
+    pub fn setup_with_iterations(
+        &mut self,
+        conn: &Connection,
+        passphrase: &str,
+        iterations: u32,
+    ) -> Result<Vec<u8>> {
         use crate::repos::misc::setting_set;
         if passphrase.chars().count() < 8 {
             return Err(msg("عبارة المرور يجب أن تكون 8 محارف على الأقل"));
@@ -384,7 +415,11 @@ impl Keyring {
         let kek = derive(passphrase, &salt, iterations);
         setting_set(conn, SETTINGS_SALT, &b64_encode(&salt))?;
         setting_set(conn, SETTINGS_KDF, &format!("pbkdf2_sha256${iterations}"))?;
-        setting_set(conn, SETTINGS_WRAPPED, &b64_encode(&seal(&kek, &dek, b"dek")?))?;
+        setting_set(
+            conn,
+            SETTINGS_WRAPPED,
+            &b64_encode(&seal(&kek, &dek, b"dek")?),
+        )?;
         setting_set(conn, SETTINGS_CHECK, &b64_encode(&seal(&dek, b"ok", b"")?))?;
         setting_set(conn, SETTINGS_ENABLED, "1")?;
         self.dek = Some(dek.clone());
@@ -413,8 +448,10 @@ impl Keyring {
         if let Ok(Some(check)) = setting_get(conn, SETTINGS_CHECK, None) {
             if !check.is_empty() {
                 let dek = self.require_unlocked()?;
-                let raw = b64_decode(&check).map_err(|_| msg("مفتاح البيانات لا يطابق التحقق المسبق"))?;
-                let value = open_sealed(&dek, &raw, b"").map_err(|_| msg("مفتاح البيانات لا يطابق التحقق المسبق"))?;
+                let raw =
+                    b64_decode(&check).map_err(|_| msg("مفتاح البيانات لا يطابق التحقق المسبق"))?;
+                let value = open_sealed(&dek, &raw, b"")
+                    .map_err(|_| msg("مفتاح البيانات لا يطابق التحقق المسبق"))?;
                 if value != b"ok" {
                     return Err(msg("مفتاح البيانات تالف"));
                 }
@@ -437,9 +474,17 @@ impl Keyring {
         let mut salt = [0u8; 16];
         fill_random(&mut salt);
         let kek = derive(new, &salt, KDF_ITERATIONS_DEFAULT);
-        setting_set(conn, SETTINGS_KDF, &format!("pbkdf2_sha256${KDF_ITERATIONS_DEFAULT}"))?;
+        setting_set(
+            conn,
+            SETTINGS_KDF,
+            &format!("pbkdf2_sha256${KDF_ITERATIONS_DEFAULT}"),
+        )?;
         setting_set(conn, SETTINGS_SALT, &b64_encode(&salt))?;
-        setting_set(conn, SETTINGS_WRAPPED, &b64_encode(&seal(&kek, &dek, b"dek")?))?;
+        setting_set(
+            conn,
+            SETTINGS_WRAPPED,
+            &b64_encode(&seal(&kek, &dek, b"dek")?),
+        )?;
         setting_set(conn, SETTINGS_CHECK, &b64_encode(&seal(&dek, b"ok", b"")?))?;
         Ok(())
     }
@@ -462,7 +507,9 @@ impl Keyring {
         if text.is_empty() {
             return Ok(String::new());
         }
-        Ok(b64_encode(&self.encrypt_bytes(text.as_bytes(), aad.as_bytes())?))
+        Ok(b64_encode(
+            &self.encrypt_bytes(text.as_bytes(), aad.as_bytes())?,
+        ))
     }
 
     pub fn decrypt_text(&self, value: &str, aad: &str) -> Result<String> {
@@ -503,7 +550,8 @@ pub fn read_backup_header(blob: &[u8]) -> Result<JsonValue> {
     if blob.len() < 8 + len {
         return Err(msg("حاوية نسخة احتياطية تالفة"));
     }
-    let text = std::str::from_utf8(&blob[8..8 + len]).map_err(|_| msg("حاوية نسخة احتياطية تالفة"))?;
+    let text =
+        std::str::from_utf8(&blob[8..8 + len]).map_err(|_| msg("حاوية نسخة احتياطية تالفة"))?;
     json::parse(text).map_err(msg)
 }
 
@@ -537,9 +585,15 @@ pub fn pack_backup_container(
     let mut pairs: Vec<(String, JsonValue)> = vec![
         ("format".into(), JsonValue::String("ce-backup-2".into())),
         ("scheme".into(), JsonValue::String(scheme_name().into())),
-        ("kdf".into(), JsonValue::String(format!("pbkdf2_sha256${iterations}"))),
+        (
+            "kdf".into(),
+            JsonValue::String(format!("pbkdf2_sha256${iterations}")),
+        ),
         ("salt".into(), JsonValue::String(b64_encode(salt))),
-        ("wrapped_dek".into(), JsonValue::String(b64_encode(wrapped_dek))),
+        (
+            "wrapped_dek".into(),
+            JsonValue::String(b64_encode(wrapped_dek)),
+        ),
     ];
     pairs.extend(metadata_pairs(metadata));
     let body = seal(dek, inner_zip, b"backup")?;
@@ -566,12 +620,23 @@ pub fn unpack_backup_container(blob: &[u8], passphrase: &str) -> Result<(Vec<u8>
     if header.get("format").and_then(|v| v.as_str()) == Some("ce-backup-1") {
         return Err(msg("نسخة احتياطية قديمة: استخدم المفتاح المحلي لفتحها"));
     }
-    let salt_b64 = header.get("salt").and_then(|v| v.as_str()).ok_or_else(|| msg("حاوية نسخة احتياطية تالفة"))?;
+    let salt_b64 = header
+        .get("salt")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| msg("حاوية نسخة احتياطية تالفة"))?;
     let kdf = header.get("kdf").and_then(|v| v.as_str()).unwrap_or("");
-    let iterations: u32 = kdf.split('$').nth(1).and_then(|t| t.parse().ok()).unwrap_or(KDF_ITERATIONS_DEFAULT);
-    let wrapped_b64 = header.get("wrapped_dek").and_then(|v| v.as_str()).ok_or_else(|| msg("حاوية نسخة احتياطية تالفة"))?;
+    let iterations: u32 = kdf
+        .split('$')
+        .nth(1)
+        .and_then(|t| t.parse().ok())
+        .unwrap_or(KDF_ITERATIONS_DEFAULT);
+    let wrapped_b64 = header
+        .get("wrapped_dek")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| msg("حاوية نسخة احتياطية تالفة"))?;
     let kek = derive(passphrase, &b64_decode(salt_b64)?, iterations);
-    let dek = open_sealed(&kek, &b64_decode(wrapped_b64)?, b"dek").map_err(|_| msg("عبارة المرور غير صحيحة"))?;
+    let dek = open_sealed(&kek, &b64_decode(wrapped_b64)?, b"dek")
+        .map_err(|_| msg("عبارة المرور غير صحيحة"))?;
     let len = header_len(blob)?;
     if blob.len() < 8 + len {
         return Err(msg("حاوية نسخة احتياطية تالفة"));
@@ -607,7 +672,9 @@ mod tests {
     use crate::open_memory;
 
     fn hex_bytes(s: &str) -> Vec<u8> {
-        (0..s.len() / 2).map(|i| u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).unwrap()).collect()
+        (0..s.len() / 2)
+            .map(|i| u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).unwrap())
+            .collect()
     }
 
     fn dek_range() -> Vec<u8> {
@@ -617,19 +684,33 @@ mod tests {
     #[test]
     fn pbkdf2_golden() {
         // hashlib.pbkdf2_hmac('sha256', 'عبارة المرور'.utf8, bytes(range(16)), 1000)
-        let out = pbkdf2_hmac_sha256("عبارة المرور".as_bytes(), &(0..16u8).collect::<Vec<_>>(), 1000, 32);
+        let out = pbkdf2_hmac_sha256(
+            "عبارة المرور".as_bytes(),
+            &(0..16u8).collect::<Vec<_>>(),
+            1000,
+            32,
+        );
         let got: String = out.iter().map(|b| format!("{b:02x}")).collect();
-        assert_eq!(got, "8516826f54c35aa41e265c145874f9e625fe2fd9d64b78c66e72a69464db4dd4");
+        assert_eq!(
+            got,
+            "8516826f54c35aa41e265c145874f9e625fe2fd9d64b78c66e72a69464db4dd4"
+        );
     }
 
     #[test]
     fn seal_golden_and_open() {
         // Python (cryptography AESGCM, nonce = 12 * 0x01 via monkeypatched urandom).
         let dek = dek_range();
-        let blob = seal_with_nonce(&dek, &[1u8; 12], "سلام".as_bytes(), b"brouillon.markdown").unwrap();
-        let expected = hex_bytes("43453101010101010101010101010101af703cb1b022b1e3ad51cf3fea995db7b260b1f728eb71d0");
+        let blob =
+            seal_with_nonce(&dek, &[1u8; 12], "سلام".as_bytes(), b"brouillon.markdown").unwrap();
+        let expected = hex_bytes(
+            "43453101010101010101010101010101af703cb1b022b1e3ad51cf3fea995db7b260b1f728eb71d0",
+        );
         assert_eq!(blob, expected);
-        assert_eq!(open_sealed(&dek, &expected, b"brouillon.markdown").unwrap(), "سلام".as_bytes());
+        assert_eq!(
+            open_sealed(&dek, &expected, b"brouillon.markdown").unwrap(),
+            "سلام".as_bytes()
+        );
         assert!(open_sealed(&dek, &expected, b"wrong.aad").is_err());
         let mut tampered = expected.clone();
         tampered[20] ^= 0xff;
@@ -641,7 +722,10 @@ mod tests {
         // Legacy scheme 0x02 blob from crypto._xor_stream (nonce = 12 * 0x02).
         let dek = dek_range();
         let blob = hex_bytes("4345310202020202020202020202020269b98acd192ee50ccf12648c521befdb5fa48adb6c4fc0c09ce59aac0b9bbbb3b291f7d791821c606c7ed14e81c0511b68aea3d59cfc");
-        assert_eq!(open_sealed(&dek, &blob, b"depot.party1").unwrap(), "أحمد بن يوسف".as_bytes());
+        assert_eq!(
+            open_sealed(&dek, &blob, b"depot.party1").unwrap(),
+            "أحمد بن يوسف".as_bytes()
+        );
         assert!(open_sealed(&dek, &blob, b"depot.party2").is_err());
     }
 
@@ -650,14 +734,26 @@ mod tests {
         let dek = dek_range();
         let blob = seal(&dek, "نص سري".as_bytes(), b"audit_log.detail").unwrap();
         assert!(is_sealed(&blob));
-        assert_eq!(open_sealed(&dek, &blob, b"audit_log.detail").unwrap(), "نص سري".as_bytes());
+        assert_eq!(
+            open_sealed(&dek, &blob, b"audit_log.detail").unwrap(),
+            "نص سري".as_bytes()
+        );
 
         // Cell helpers respect classification (plain passthrough).
         let sealed = seal_cell(&dek, "audit_log", "detail", "أصل العقد ← فلان").unwrap();
         assert!(is_sealed_text(&sealed));
-        assert_eq!(open_cell(&dek, "audit_log", "detail", &sealed).unwrap(), "أصل العقد ← فلان");
-        assert_eq!(seal_cell(&dek, "acte", "repertoire", "980/2026").unwrap(), "980/2026");
-        assert_eq!(open_cell(&dek, "audit_log", "detail", "نص صريح قديم").unwrap(), "نص صريح قديم");
+        assert_eq!(
+            open_cell(&dek, "audit_log", "detail", &sealed).unwrap(),
+            "أصل العقد ← فلان"
+        );
+        assert_eq!(
+            seal_cell(&dek, "acte", "repertoire", "980/2026").unwrap(),
+            "980/2026"
+        );
+        assert_eq!(
+            open_cell(&dek, "audit_log", "detail", "نص صريح قديم").unwrap(),
+            "نص صريح قديم"
+        );
         assert_eq!(seal_cell(&dek, "audit_log", "detail", "").unwrap(), "");
         assert!(!is_sealed_text("980/2026"));
     }
@@ -670,14 +766,21 @@ mod tests {
         assert!(kr.require_unlocked().is_err());
         assert!(kr.setup_with_iterations(&conn, "قصيرة", 1000).is_err());
 
-        kr.setup_with_iterations(&conn, "عبارة المرور الصحيحة", 1000).unwrap();
+        kr.setup_with_iterations(&conn, "عبارة المرور الصحيحة", 1000)
+            .unwrap();
         assert!(kr.unlocked());
         assert!(kr.configured(&conn).unwrap());
 
         let text = kr.encrypt_text("بيانات الطرف", "depot.party1").unwrap();
         assert!(is_sealed_text(&text));
-        assert_eq!(kr.decrypt_text(&text, "depot.party1").unwrap(), "بيانات الطرف");
-        assert_eq!(kr.decrypt_text("قيمة قديمة صريحة", "depot.party1").unwrap(), "قيمة قديمة صريحة");
+        assert_eq!(
+            kr.decrypt_text(&text, "depot.party1").unwrap(),
+            "بيانات الطرف"
+        );
+        assert_eq!(
+            kr.decrypt_text("قيمة قديمة صريحة", "depot.party1").unwrap(),
+            "قيمة قديمة صريحة"
+        );
         assert_eq!(kr.encrypt_text("", "depot.party1").unwrap(), "");
 
         kr.lock();
@@ -686,14 +789,21 @@ mod tests {
         let mut kr2 = Keyring::new();
         assert!(kr2.unlock(&conn, "عبارة خاطئة تماما").is_err());
         kr2.unlock(&conn, "عبارة المرور الصحيحة").unwrap();
-        assert_eq!(kr2.decrypt_text(&text, "depot.party1").unwrap(), "بيانات الطرف");
+        assert_eq!(
+            kr2.decrypt_text(&text, "depot.party1").unwrap(),
+            "بيانات الطرف"
+        );
 
         // Passphrase change: old passphrase dies, data stays readable.
-        kr2.change_passphrase(&conn, "عبارة المرور الصحيحة", "عبارة جديدة أطول").unwrap();
+        kr2.change_passphrase(&conn, "عبارة المرور الصحيحة", "عبارة جديدة أطول")
+            .unwrap();
         let mut kr3 = Keyring::new();
         assert!(kr3.unlock(&conn, "عبارة المرور الصحيحة").is_err());
         kr3.unlock(&conn, "عبارة جديدة أطول").unwrap();
-        assert_eq!(kr3.decrypt_text(&text, "depot.party1").unwrap(), "بيانات الطرف");
+        assert_eq!(
+            kr3.decrypt_text(&text, "depot.party1").unwrap(),
+            "بيانات الطرف"
+        );
     }
 
     #[test]
@@ -708,7 +818,8 @@ mod tests {
             "527646426a36674f54705a3356575862744f6b51513d3d222c2022637265617465645f6174223a202232",
             "3032362d30332d30315430303a30303a30305a222c2022617070223a202274657374227d43453101",
             "030303030303030303030303be003fd262fc3c73ac707c17bd87367e6e33854ae3d270efe9bc00ca",
-            "ba2c9cf2aaadbb"));
+            "ba2c9cf2aaadbb"
+        ));
         let header = read_backup_header(&blob).unwrap();
         assert_eq!(header.get("format").unwrap().as_str(), Some("ce-backup-2"));
         assert_eq!(header.get("scheme").unwrap().as_str(), Some("AES-256-GCM"));
@@ -719,9 +830,16 @@ mod tests {
         // Rust roundtrips: v2 with passphrase + v1 with keyring.
         let conn = open_memory().unwrap();
         let mut kr = Keyring::new();
-        let dek = kr.setup_with_iterations(&conn, "عبارة المرور الاحتياطية", 1000).unwrap();
-        let meta = JsonValue::Object(vec![("created_at".into(), JsonValue::String("2026-03-01T00:00:00Z".into()))]);
-        let packed = pack_backup_v2_with_passphrase(&dek, "كلمة أي مكان آخر", 1000, b"zipdata", &meta).unwrap();
+        let dek = kr
+            .setup_with_iterations(&conn, "عبارة المرور الاحتياطية", 1000)
+            .unwrap();
+        let meta = JsonValue::Object(vec![(
+            "created_at".into(),
+            JsonValue::String("2026-03-01T00:00:00Z".into()),
+        )]);
+        let packed =
+            pack_backup_v2_with_passphrase(&dek, "كلمة أي مكان آخر", 1000, b"zipdata", &meta)
+                .unwrap();
         let (inner2, hdr2) = unpack_backup_container(&packed, "كلمة أي مكان آخر").unwrap();
         assert_eq!(inner2, b"zipdata");
         assert_eq!(hdr2.get("format").unwrap().as_str(), Some("ce-backup-2"));
@@ -730,7 +848,10 @@ mod tests {
         let (inner3, hdr3) = unpack_backup(&kr, &v1).unwrap();
         assert_eq!(inner3, b"zipdata");
         assert_eq!(hdr3.get("format").unwrap().as_str(), Some("ce-backup-1"));
-        assert!(unpack_backup_container(&v1, "أي شيء").is_err(), "v1 refuses passphrase open");
+        assert!(
+            unpack_backup_container(&v1, "أي شيء").is_err(),
+            "v1 refuses passphrase open"
+        );
     }
 
     #[test]

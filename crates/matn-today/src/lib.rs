@@ -31,7 +31,14 @@ pub const FOLLOWUP_OUTCOME_LABELS_AR: [(&str, &str); 5] = [
 
 /// Final document kinds delivered to the party (`EXPORT_KINDS`).
 pub const EXPORT_KINDS: [&str; 8] = [
-    "acte", "copie", "extrait", "attestation_vente", "publication", "fiscale", "hypotheque", "boal",
+    "acte",
+    "copie",
+    "extrait",
+    "attestation_vente",
+    "publication",
+    "fiscale",
+    "hypotheque",
+    "boal",
 ];
 
 pub fn priority_of(kind: &str) -> i32 {
@@ -56,7 +63,11 @@ pub const ACTION_LABELS: [(&str, &str); 6] = [
 ];
 
 pub fn action_label(kind: &str) -> &'static str {
-    ACTION_LABELS.iter().find(|(k, _)| *k == kind).map(|(_, v)| *v).unwrap_or("")
+    ACTION_LABELS
+        .iter()
+        .find(|(k, _)| *k == kind)
+        .map(|(_, v)| *v)
+        .unwrap_or("")
 }
 
 // ---------------------------------------------------------------------------
@@ -91,7 +102,9 @@ fn parse_iso_day(text: &str) -> Option<(i64, i64, i64)> {
 /// Whole days between two ISO dates (date part only); 0 when unparseable,
 /// mirroring the reference's try/except around `date.fromisoformat`.
 pub fn age_days(received_at: &str, today_iso: &str) -> i64 {
-    let (Some((y1, m1, d1)), Some((y2, m2, d2))) = (parse_iso_day(received_at), parse_iso_day(today_iso)) else {
+    let (Some((y1, m1, d1)), Some((y2, m2, d2))) =
+        (parse_iso_day(received_at), parse_iso_day(today_iso))
+    else {
         return 0;
     };
     days_from_civil(y2, m2, d2) - days_from_civil(y1, m1, d1)
@@ -169,7 +182,11 @@ fn state_label(state: &str) -> String {
 }
 
 pub fn build(input: &TodayInput, limit: usize, today_iso: &str) -> Vec<TodayItem> {
-    let stale_days = if input.stale_days == 0 { DEFAULT_STALE_DAYS } else { input.stale_days };
+    let stale_days = if input.stale_days == 0 {
+        DEFAULT_STALE_DAYS
+    } else {
+        input.stale_days
+    };
     let mut items: Vec<TodayItem> = Vec::new();
     let by_id: BTreeMap<i64, &DepotInfo> = input.depots.iter().map(|d| (d.id, d)).collect();
 
@@ -193,13 +210,31 @@ pub fn build(input: &TodayInput, limit: usize, today_iso: &str) -> Vec<TodayItem
 
     // 1) Drafts under edition / ready for approval.
     for row in &input.approval_rows {
-        let Some(depot) = by_id.get(&row.depot_id) else { continue };
+        let Some(depot) = by_id.get(&row.depot_id) else {
+            continue;
+        };
         if row.approvable {
-            add(depot, "approve", "نسخة العمل متطابقة وجاهزة للاعتماد والتجميد".into(), &mut items);
+            add(
+                depot,
+                "approve",
+                "نسخة العمل متطابقة وجاهزة للاعتماد والتجميد".into(),
+                &mut items,
+            );
         } else if row.needs_working_copy {
-            add(depot, "draft", "المسوّدة مكتملة — حمّل نسخة العمل للمراجعة قبل الاعتماد".into(), &mut items);
+            add(
+                depot,
+                "draft",
+                "المسوّدة مكتملة — حمّل نسخة العمل للمراجعة قبل الاعتماد".into(),
+                &mut items,
+            );
         } else {
-            let first_two = row.blocking.iter().take(2).cloned().collect::<Vec<_>>().join("، ");
+            let first_two = row
+                .blocking
+                .iter()
+                .take(2)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("، ");
             add(depot, "draft", format!("موقوف: {first_two}"), &mut items);
         }
     }
@@ -208,27 +243,60 @@ pub fn build(input: &TodayInput, limit: usize, today_iso: &str) -> Vec<TodayItem
     for depot in &input.depots {
         let missing = input.missing_by_depot.get(&depot.id);
         if depot.is_approved && !depot.is_indexed {
-            add(depot, "index", "معتمد — جاهز للترقيم في الفهرس".into(), &mut items);
+            add(
+                depot,
+                "index",
+                "معتمد — جاهز للترقيم في الفهرس".into(),
+                &mut items,
+            );
             continue;
         }
         let missing_nonempty = missing.map(|m| !m.is_empty()).unwrap_or(false);
-        if (depot.state == State::Deposit.code() || depot.state == State::Ready.code()) && missing_nonempty {
+        if (depot.state == State::Deposit.code() || depot.state == State::Ready.code())
+            && missing_nonempty
+        {
             let missing = missing.unwrap();
-            let shown = missing.iter().take(2).cloned().collect::<Vec<_>>().join("، ");
-            add(depot, "missing", format!("{} وثيقة اختيارية غير مرفقة: {shown}", missing.len()), &mut items);
+            let shown = missing
+                .iter()
+                .take(2)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("، ");
+            add(
+                depot,
+                "missing",
+                format!("{} وثيقة اختيارية غير مرفقة: {shown}", missing.len()),
+                &mut items,
+            );
         }
     }
 
     // 3) Exported without delivery, delivered without archive.
     for depot in &input.depots {
-        let Some(acte_id) = input.acte_by_depot.get(&depot.id) else { continue };
-        let exported = input.exported_count_by_depot.get(&depot.id).copied().unwrap_or(0);
+        let Some(acte_id) = input.acte_by_depot.get(&depot.id) else {
+            continue;
+        };
+        let exported = input
+            .exported_count_by_depot
+            .get(&depot.id)
+            .copied()
+            .unwrap_or(0);
         let delivered = input.delivered_actes.contains(acte_id);
         if exported > 0 && !delivered {
-            add(depot, "deliver", format!("{exported} ملفًا رسميًا جاهزًا للتسليم"), &mut items);
+            add(
+                depot,
+                "deliver",
+                format!("{exported} ملفًا رسميًا جاهزًا للتسليم"),
+                &mut items,
+            );
         }
         if delivered && !input.archived_actes.contains(acte_id) {
-            add(depot, "archive", "تسليم مسجَّل بلا حزمة أرشيف".into(), &mut items);
+            add(
+                depot,
+                "archive",
+                "تسليم مسجَّل بلا حزمة أرشيف".into(),
+                &mut items,
+            );
         }
     }
 
@@ -252,7 +320,11 @@ pub fn summary(input: &TodayInput, limit: usize, today_iso: &str) -> TodaySummar
     let total = all.len();
     let mut shown = all;
     shown.truncate(limit);
-    TodaySummary { items: shown, total, counts }
+    TodaySummary {
+        items: shown,
+        total,
+        counts,
+    }
 }
 
 #[cfg(test)]
@@ -274,14 +346,24 @@ mod tests {
 
     #[test]
     fn priorities_order_and_stale() {
-        let mut input = TodayInput { stale_days: 3, ..Default::default() };
+        let mut input = TodayInput {
+            stale_days: 3,
+            ..Default::default()
+        };
         input.depots = vec![
             depot(1, "DEPOSIT", "2026-12-20"),
             depot(2, "DRAFTED", "2026-12-24"),
             depot(3, "APPROVED", "2026-12-01"),
         ];
-        input.approval_rows = vec![ApprovalQueueRow { depot_id: 2, approvable: true, needs_working_copy: false, blocking: vec![] }];
-        input.missing_by_depot.insert(1, vec!["بطاقة الهوية".into(), "رخصة".into(), "صورة".into()]);
+        input.approval_rows = vec![ApprovalQueueRow {
+            depot_id: 2,
+            approvable: true,
+            needs_working_copy: false,
+            blocking: vec![],
+        }];
+        input
+            .missing_by_depot
+            .insert(1, vec!["بطاقة الهوية".into(), "رخصة".into(), "صورة".into()]);
         input.depots[2].is_approved = true;
 
         let items = build(&input, 8, "2026-12-25");
@@ -300,8 +382,14 @@ mod tests {
 
     #[test]
     fn deliver_and_archive() {
-        let mut input = TodayInput { stale_days: 3, ..Default::default() };
-        input.depots = vec![depot(5, "EXPORTED", "2026-12-24"), depot(6, "DELIVERED", "2026-12-24")];
+        let mut input = TodayInput {
+            stale_days: 3,
+            ..Default::default()
+        };
+        input.depots = vec![
+            depot(5, "EXPORTED", "2026-12-24"),
+            depot(6, "DELIVERED", "2026-12-24"),
+        ];
         input.acte_by_depot.insert(5, 50);
         input.acte_by_depot.insert(6, 60);
         input.exported_count_by_depot.insert(5, 2);

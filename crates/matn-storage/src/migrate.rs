@@ -50,7 +50,9 @@ fn meta_value(conn: &Connection, key: &str) -> Result<Option<String>> {
         return Ok(None);
     }
     Ok(conn
-        .query_row("SELECT value FROM meta WHERE key = ?1", params![key], |r| r.get::<_, Option<String>>(0))
+        .query_row("SELECT value FROM meta WHERE key = ?1", params![key], |r| {
+            r.get::<_, Option<String>>(0)
+        })
         .optional()?
         .flatten())
 }
@@ -80,7 +82,11 @@ pub fn migrate(conn: &Connection) -> Result<()> {
             let number: u32 = prefix.parse().unwrap_or(0);
             if number > baseline {
                 conn.execute_batch(sql)?;
-                meta_upsert(conn, &format!("migration.{number:04}.applied_at"), &utcnow())?;
+                meta_upsert(
+                    conn,
+                    &format!("migration.{number:04}.applied_at"),
+                    &utcnow(),
+                )?;
             }
         }
         // Explicit integrity gate after the rebuilds.
@@ -127,7 +133,17 @@ mod tests {
         assert_eq!(quick_check(&conn).unwrap(), "ok");
 
         // Core tables from the carried-over DDL exist.
-        for table in ["meta", "office", "depot", "acte", "brouillon", "attestation", "audit_log", "numbering_head", "person"] {
+        for table in [
+            "meta",
+            "office",
+            "depot",
+            "acte",
+            "brouillon",
+            "attestation",
+            "audit_log",
+            "numbering_head",
+            "person",
+        ] {
             let n: i64 = conn
                 .query_row(
                     "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",

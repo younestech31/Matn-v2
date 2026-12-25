@@ -3,8 +3,30 @@
 
 use crate::{err, Result};
 
-const FEM_UNITS: [&str; 10] = ["", "الأولى", "الثانية", "الثالثة", "الرابعة", "الخامسة", "السادسة", "السابعة", "الثامنة", "التاسعة"];
-const FEM_UNITS_COMPOUND: [&str; 10] = ["", "الحادية", "الثانية", "الثالثة", "الرابعة", "الخامسة", "السادسة", "السابعة", "الثامنة", "التاسعة"];
+const FEM_UNITS: [&str; 10] = [
+    "",
+    "الأولى",
+    "الثانية",
+    "الثالثة",
+    "الرابعة",
+    "الخامسة",
+    "السادسة",
+    "السابعة",
+    "الثامنة",
+    "التاسعة",
+];
+const FEM_UNITS_COMPOUND: [&str; 10] = [
+    "",
+    "الحادية",
+    "الثانية",
+    "الثالثة",
+    "الرابعة",
+    "الخامسة",
+    "السادسة",
+    "السابعة",
+    "الثامنة",
+    "التاسعة",
+];
 const FEM_TENS: [(i64, &str); 8] = [
     (20, "العشرون"),
     (30, "الثلاثون"),
@@ -28,7 +50,11 @@ const FEM_HUNDREDS: [(i64, &str); 9] = [
 ];
 
 fn fem_tens_word(t: i64) -> &'static str {
-    FEM_TENS.iter().find(|(n, _)| *n == t).map(|(_, w)| *w).unwrap_or("")
+    FEM_TENS
+        .iter()
+        .find(|(n, _)| *n == t)
+        .map(|(_, w)| *w)
+        .unwrap_or("")
 }
 
 /// 1 → الأولى, 11 → الحادية عشرة, 21 → الحادية والعشرون, 111 → المائة والحادية عشرة
@@ -43,7 +69,14 @@ pub fn page_ordinal_feminine_with_max(number: i64, max_supported: i64) -> Result
     let mut parts: Vec<String> = Vec::new();
     let hund = (number / 100) * 100;
     if hund > 0 {
-        parts.push(FEM_HUNDREDS.iter().find(|(n, _)| *n == hund).map(|(_, w)| *w).unwrap_or("").to_string());
+        parts.push(
+            FEM_HUNDREDS
+                .iter()
+                .find(|(n, _)| *n == hund)
+                .map(|(_, w)| *w)
+                .unwrap_or("")
+                .to_string(),
+        );
     }
     let rest = number % 100;
     if rest > 0 {
@@ -59,7 +92,11 @@ pub fn page_ordinal_feminine_with_max(number: i64, max_supported: i64) -> Result
             if unit == 0 {
                 parts.push(fem_tens_word(ten).to_string());
             } else {
-                parts.push(format!("{} و{}", FEM_UNITS_COMPOUND[unit as usize], fem_tens_word(ten)));
+                parts.push(format!(
+                    "{} و{}",
+                    FEM_UNITS_COMPOUND[unit as usize],
+                    fem_tens_word(ten)
+                ));
             }
         }
     }
@@ -86,7 +123,11 @@ pub fn format_page_label(current_page: i64, total_pages: i64) -> Result<String> 
     } else {
         current_page.to_string()
     };
-    let suffix = if current_page == total_pages { "والأخيرة" } else { "../.." };
+    let suffix = if current_page == total_pages {
+        "والأخيرة"
+    } else {
+        "../.."
+    };
     Ok(format!("الصفحة {ordinal} {suffix}"))
 }
 

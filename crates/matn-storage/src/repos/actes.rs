@@ -31,7 +31,8 @@ pub struct ActeRow {
     pub chain_seq: i64,
 }
 
-const ACTE_COLS: &str = "id, depot_id, num, year, act_date, pages, copies, type_acte_id, value2, monthly, \
+const ACTE_COLS: &str =
+    "id, depot_id, num, year, act_date, pages, copies, type_acte_id, value2, monthly, \
     months, repertoire, bis, state, created_at, chain_prev, chain_hash, chain_seq";
 
 fn acte_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<ActeRow> {
@@ -59,7 +60,11 @@ fn acte_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<ActeRow> {
 
 pub fn get(conn: &Connection, id: i64) -> Result<Option<ActeRow>> {
     Ok(conn
-        .query_row(&format!("SELECT {ACTE_COLS} FROM acte WHERE id = ?1"), params![id], acte_from)
+        .query_row(
+            &format!("SELECT {ACTE_COLS} FROM acte WHERE id = ?1"),
+            params![id],
+            acte_from,
+        )
         .optional()?)
 }
 
@@ -127,12 +132,17 @@ pub fn chained(conn: &Connection) -> Result<Vec<ActeRow>> {
     let mut stmt = conn.prepare(&format!(
         "SELECT {ACTE_COLS} FROM acte WHERE chain_hash <> '' ORDER BY chain_seq, id"
     ))?;
-    let rows = stmt.query_map([], acte_from)?.collect::<std::result::Result<Vec<_>, _>>()?;
+    let rows = stmt
+        .query_map([], acte_from)?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(rows)
 }
 
 pub fn set_state(conn: &Connection, acte_id: i64, state: &str) -> Result<()> {
-    conn.execute("UPDATE acte SET state = ?1 WHERE id = ?2", params![state, acte_id])?;
+    conn.execute(
+        "UPDATE acte SET state = ?1 WHERE id = ?2",
+        params![state, acte_id],
+    )?;
     Ok(())
 }
 
@@ -147,7 +157,9 @@ pub fn set_chain(conn: &Connection, acte_id: i64, prev: &str, hash: &str, seq: i
 
 pub fn all(conn: &Connection) -> Result<Vec<ActeRow>> {
     let mut stmt = conn.prepare(&format!("SELECT {ACTE_COLS} FROM acte ORDER BY id"))?;
-    let rows = stmt.query_map([], acte_from)?.collect::<std::result::Result<Vec<_>, _>>()?;
+    let rows = stmt
+        .query_map([], acte_from)?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(rows)
 }
 
@@ -219,7 +231,13 @@ pub fn archive_for_acte(conn: &Connection, acte_id: i64) -> Result<Vec<ArchiveIt
     Ok(rows)
 }
 
-pub fn append_archive(conn: &Connection, acte_id: i64, folder: &str, rel_path: &str, sha256: &str) -> Result<i64> {
+pub fn append_archive(
+    conn: &Connection,
+    acte_id: i64,
+    folder: &str,
+    rel_path: &str,
+    sha256: &str,
+) -> Result<i64> {
     conn.execute(
         "INSERT INTO archive_item(acte_id, folder, rel_path, sha256, created_at) VALUES(?1, ?2, ?3, ?4, ?5)",
         params![acte_id, folder, rel_path, sha256, utcnow()],
@@ -240,12 +258,20 @@ pub struct IntegrationRefRow {
     pub created_at: String,
 }
 
-pub fn integrations_for_acte(conn: &Connection, acte_id: i64, kind: Option<&str>) -> Result<Vec<IntegrationRefRow>> {
+pub fn integrations_for_acte(
+    conn: &Connection,
+    acte_id: i64,
+    kind: Option<&str>,
+) -> Result<Vec<IntegrationRefRow>> {
     let sql = match kind {
-        Some(_) => "SELECT id, acte_id, kind, ref_no, ref_date, office_name, tax, note, created_at \
-                    FROM integration_ref WHERE acte_id = ?1 AND kind = ?2 ORDER BY id",
-        None => "SELECT id, acte_id, kind, ref_no, ref_date, office_name, tax, note, created_at \
-                 FROM integration_ref WHERE acte_id = ?1 ORDER BY id",
+        Some(_) => {
+            "SELECT id, acte_id, kind, ref_no, ref_date, office_name, tax, note, created_at \
+                    FROM integration_ref WHERE acte_id = ?1 AND kind = ?2 ORDER BY id"
+        }
+        None => {
+            "SELECT id, acte_id, kind, ref_no, ref_date, office_name, tax, note, created_at \
+                 FROM integration_ref WHERE acte_id = ?1 ORDER BY id"
+        }
     };
     let mut stmt = conn.prepare(sql)?;
     let map = |row: &rusqlite::Row<'_>| {
@@ -300,7 +326,8 @@ mod tests {
     #[test]
     fn numbering_queries() {
         let conn = open_memory().unwrap();
-        conn.execute("INSERT INTO type_acte(id, label_ar) VALUES(1, 'بيع')", []).unwrap();
+        conn.execute("INSERT INTO type_acte(id, label_ar) VALUES(1, 'بيع')", [])
+            .unwrap();
         conn.execute(
             "INSERT INTO depot(id, ref_no, year, received_at, party1, party2, state, created_at, is_approved) \
              VALUES(1, 1, 2026, '2026-03-01', '', '', 'APPROVED', '2026-03-01T00:00:00Z', 1)",
@@ -368,8 +395,14 @@ mod tests {
             [],
         )
         .unwrap();
-        assert_eq!(integrations_for_acte(&conn, 1, Some("tax")).unwrap().len(), 1);
-        assert_eq!(integrations_for_acte(&conn, 1, Some("land")).unwrap().len(), 0);
+        assert_eq!(
+            integrations_for_acte(&conn, 1, Some("tax")).unwrap().len(),
+            1
+        );
+        assert_eq!(
+            integrations_for_acte(&conn, 1, Some("land")).unwrap().len(),
+            0
+        );
         assert_eq!(integrations_for_acte(&conn, 1, None).unwrap().len(), 1);
     }
 }

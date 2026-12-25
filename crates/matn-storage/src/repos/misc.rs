@@ -33,7 +33,8 @@ pub struct AttestationRow {
     pub template_sha: String,
 }
 
-const ATTESTATION_COLS: &str = "id, depot_id, acte_id, brouillon_id, number, signer, created_at, brouillon_sha, \
+const ATTESTATION_COLS: &str =
+    "id, depot_id, acte_id, brouillon_id, number, signer, created_at, brouillon_sha, \
     docx_sha, doc_path, notes, revision_no, superseded_by, template_sha";
 
 fn attestation_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<AttestationRow> {
@@ -61,8 +62,18 @@ pub fn attestation_create(conn: &Connection, a: &AttestationRow) -> Result<i64> 
          brouillon_sha, docx_sha, doc_path, notes, revision_no, superseded_by, template_sha) \
          VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
         params![
-            a.depot_id, a.acte_id, a.brouillon_id, a.number, a.signer, a.created_at,
-            a.brouillon_sha, a.docx_sha, a.doc_path, a.notes, a.revision_no, a.superseded_by,
+            a.depot_id,
+            a.acte_id,
+            a.brouillon_id,
+            a.number,
+            a.signer,
+            a.created_at,
+            a.brouillon_sha,
+            a.docx_sha,
+            a.doc_path,
+            a.notes,
+            a.revision_no,
+            a.superseded_by,
             a.template_sha
         ],
     )?;
@@ -87,7 +98,9 @@ pub fn attestations_for_depot(conn: &Connection, depot_id: i64) -> Result<Vec<At
     let mut stmt = conn.prepare(&format!(
         "SELECT {ATTESTATION_COLS} FROM attestation WHERE depot_id = ?1 ORDER BY revision_no, id"
     ))?;
-    let rows = stmt.query_map(params![depot_id], attestation_from)?.collect::<std::result::Result<Vec<_>, _>>()?;
+    let rows = stmt
+        .query_map(params![depot_id], attestation_from)?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(rows)
 }
 
@@ -107,7 +120,11 @@ pub fn attestation_by_acte(conn: &Connection, acte_id: i64) -> Result<Option<Att
         return Ok(direct);
     }
     let depot_id: Option<i64> = conn
-        .query_row("SELECT depot_id FROM acte WHERE id = ?1", params![acte_id], |r| r.get(0))
+        .query_row(
+            "SELECT depot_id FROM acte WHERE id = ?1",
+            params![acte_id],
+            |r| r.get(0),
+        )
         .optional()?;
     match depot_id {
         Some(d) => attestation_by_depot(conn, d),
@@ -117,7 +134,11 @@ pub fn attestation_by_acte(conn: &Connection, acte_id: i64) -> Result<Option<Att
 
 pub fn attestations_for_acte(conn: &Connection, acte_id: i64) -> Result<Vec<AttestationRow>> {
     let depot_id: Option<i64> = conn
-        .query_row("SELECT depot_id FROM acte WHERE id = ?1", params![acte_id], |r| r.get(0))
+        .query_row(
+            "SELECT depot_id FROM acte WHERE id = ?1",
+            params![acte_id],
+            |r| r.get(0),
+        )
         .optional()?;
     match depot_id {
         Some(d) => attestations_for_depot(conn, d),
@@ -125,7 +146,9 @@ pub fn attestations_for_acte(conn: &Connection, acte_id: i64) -> Result<Vec<Atte
             let mut stmt = conn.prepare(&format!(
                 "SELECT {ATTESTATION_COLS} FROM attestation WHERE acte_id = ?1 ORDER BY revision_no, id"
             ))?;
-            let rows = stmt.query_map(params![acte_id], attestation_from)?.collect::<std::result::Result<Vec<_>, _>>()?;
+            let rows = stmt
+                .query_map(params![acte_id], attestation_from)?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
             Ok(rows)
         }
     }
@@ -133,7 +156,11 @@ pub fn attestations_for_acte(conn: &Connection, acte_id: i64) -> Result<Vec<Atte
 
 pub fn attestation_by_number(conn: &Connection, number: &str) -> Result<Option<AttestationRow>> {
     Ok(conn
-        .query_row(&format!("SELECT {ATTESTATION_COLS} FROM attestation WHERE number = ?1"), params![number], attestation_from)
+        .query_row(
+            &format!("SELECT {ATTESTATION_COLS} FROM attestation WHERE number = ?1"),
+            params![number],
+            attestation_from,
+        )
         .optional()?)
 }
 
@@ -161,7 +188,8 @@ pub struct GeneratedFileRow {
     pub idem_key: String,
 }
 
-const GENFILE_COLS: &str = "id, depot_id, acte_id, doc_type, mode, uuid, rel_path, original_name, bytes, \
+const GENFILE_COLS: &str =
+    "id, depot_id, acte_id, doc_type, mode, uuid, rel_path, original_name, bytes, \
     sha256, template_key, unresolved, attested, created_at, created_by, idem_key";
 
 fn genfile_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<GeneratedFileRow> {
@@ -199,7 +227,11 @@ pub fn generated_create(conn: &Connection, g: &GeneratedFileRow) -> Result<i64> 
     Ok(conn.last_insert_rowid())
 }
 
-pub fn generated_for_depot(conn: &Connection, depot_id: i64, mode: Option<&str>) -> Result<Vec<GeneratedFileRow>> {
+pub fn generated_for_depot(
+    conn: &Connection,
+    depot_id: i64,
+    mode: Option<&str>,
+) -> Result<Vec<GeneratedFileRow>> {
     let sql = match mode {
         Some(_) => format!("SELECT {GENFILE_COLS} FROM generated_file WHERE depot_id = ?1 AND mode = ?2 ORDER BY id"),
         None => format!("SELECT {GENFILE_COLS} FROM generated_file WHERE depot_id = ?1 ORDER BY id"),
@@ -214,21 +246,34 @@ pub fn generated_for_depot(conn: &Connection, depot_id: i64, mode: Option<&str>)
 }
 
 /// Files bound directly to the acte; when none, fall back to the depot's.
-pub fn generated_for_acte(conn: &Connection, acte_id: i64, mode: Option<&str>) -> Result<Vec<GeneratedFileRow>> {
+pub fn generated_for_acte(
+    conn: &Connection,
+    acte_id: i64,
+    mode: Option<&str>,
+) -> Result<Vec<GeneratedFileRow>> {
     if let Some(m) = mode {
         let mut stmt = conn.prepare(&format!(
             "SELECT {GENFILE_COLS} FROM generated_file WHERE acte_id = ?1 AND mode = ?2 ORDER BY id"
         ))?;
-        return Ok(stmt.query_map(params![acte_id, m], genfile_from)?.collect::<std::result::Result<Vec<_>, _>>()?);
+        return Ok(stmt
+            .query_map(params![acte_id, m], genfile_from)?
+            .collect::<std::result::Result<Vec<_>, _>>()?);
     }
-    let mut stmt = conn.prepare(&format!("SELECT {GENFILE_COLS} FROM generated_file WHERE acte_id = ?1 ORDER BY id"))?;
-    let direct: Vec<GeneratedFileRow> =
-        stmt.query_map(params![acte_id], genfile_from)?.collect::<std::result::Result<Vec<_>, _>>()?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {GENFILE_COLS} FROM generated_file WHERE acte_id = ?1 ORDER BY id"
+    ))?;
+    let direct: Vec<GeneratedFileRow> = stmt
+        .query_map(params![acte_id], genfile_from)?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
     if !direct.is_empty() {
         return Ok(direct);
     }
     let depot_id: Option<i64> = conn
-        .query_row("SELECT depot_id FROM acte WHERE id = ?1", params![acte_id], |r| r.get(0))
+        .query_row(
+            "SELECT depot_id FROM acte WHERE id = ?1",
+            params![acte_id],
+            |r| r.get(0),
+        )
         .optional()?;
     match depot_id {
         Some(d) => generated_for_depot(conn, d, None),
@@ -246,13 +291,21 @@ pub fn generated_bind_acte(conn: &Connection, depot_id: i64, acte_id: i64) -> Re
 
 pub fn generated_by_uuid(conn: &Connection, uuid: &str) -> Result<Option<GeneratedFileRow>> {
     Ok(conn
-        .query_row(&format!("SELECT {GENFILE_COLS} FROM generated_file WHERE uuid = ?1"), params![uuid], genfile_from)
+        .query_row(
+            &format!("SELECT {GENFILE_COLS} FROM generated_file WHERE uuid = ?1"),
+            params![uuid],
+            genfile_from,
+        )
         .optional()?)
 }
 
 pub fn generated_get(conn: &Connection, id: i64) -> Result<Option<GeneratedFileRow>> {
     Ok(conn
-        .query_row(&format!("SELECT {GENFILE_COLS} FROM generated_file WHERE id = ?1"), params![id], genfile_from)
+        .query_row(
+            &format!("SELECT {GENFILE_COLS} FROM generated_file WHERE id = ?1"),
+            params![id],
+            genfile_from,
+        )
         .optional()?)
 }
 
@@ -261,7 +314,11 @@ pub fn generated_by_idem(conn: &Connection, idem_key: &str) -> Result<Option<Gen
         return Ok(None);
     }
     Ok(conn
-        .query_row(&format!("SELECT {GENFILE_COLS} FROM generated_file WHERE idem_key = ?1"), params![idem_key], genfile_from)
+        .query_row(
+            &format!("SELECT {GENFILE_COLS} FROM generated_file WHERE idem_key = ?1"),
+            params![idem_key],
+            genfile_from,
+        )
         .optional()?)
 }
 
@@ -284,7 +341,8 @@ pub struct WorkingCopyRow {
     pub updated_at: String,
 }
 
-const WC_COLS: &str = "id, depot_id, template_key, revision_no, rel_path, file_sha256, draft_fingerprint, \
+const WC_COLS: &str =
+    "id, depot_id, template_key, revision_no, rel_path, file_sha256, draft_fingerprint, \
     file_bytes, status, last_generated_at, updated_at";
 
 fn wc_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<WorkingCopyRow> {
@@ -303,11 +361,21 @@ fn wc_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<WorkingCopyRow> {
     })
 }
 
-pub fn working_copy_get(conn: &Connection, depot_id: i64, template_key: &str) -> Result<Option<WorkingCopyRow>> {
-    let key = if template_key.is_empty() { "acte" } else { template_key };
+pub fn working_copy_get(
+    conn: &Connection,
+    depot_id: i64,
+    template_key: &str,
+) -> Result<Option<WorkingCopyRow>> {
+    let key = if template_key.is_empty() {
+        "acte"
+    } else {
+        template_key
+    };
     Ok(conn
         .query_row(
-            &format!("SELECT {WC_COLS} FROM working_copy WHERE depot_id = ?1 AND template_key = ?2"),
+            &format!(
+                "SELECT {WC_COLS} FROM working_copy WHERE depot_id = ?1 AND template_key = ?2"
+            ),
             params![depot_id, key],
             wc_from,
         )
@@ -315,14 +383,22 @@ pub fn working_copy_get(conn: &Connection, depot_id: i64, template_key: &str) ->
 }
 
 pub fn working_copies_for_depot(conn: &Connection, depot_id: i64) -> Result<Vec<WorkingCopyRow>> {
-    let mut stmt = conn.prepare(&format!("SELECT {WC_COLS} FROM working_copy WHERE depot_id = ?1 ORDER BY id"))?;
-    let rows = stmt.query_map(params![depot_id], wc_from)?.collect::<std::result::Result<Vec<_>, _>>()?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {WC_COLS} FROM working_copy WHERE depot_id = ?1 ORDER BY id"
+    ))?;
+    let rows = stmt
+        .query_map(params![depot_id], wc_from)?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(rows)
 }
 
 /// Insert or update the live copy; returns the stored row.
 pub fn working_copy_upsert(conn: &Connection, wc: &WorkingCopyRow) -> Result<WorkingCopyRow> {
-    let key = if wc.template_key.is_empty() { "acte" } else { &wc.template_key };
+    let key = if wc.template_key.is_empty() {
+        "acte"
+    } else {
+        &wc.template_key
+    };
     match working_copy_get(conn, wc.depot_id, key)? {
         Some(existing) => {
             conn.execute(
@@ -330,8 +406,15 @@ pub fn working_copy_upsert(conn: &Connection, wc: &WorkingCopyRow) -> Result<Wor
                  draft_fingerprint = ?4, file_bytes = ?5, status = ?6, last_generated_at = ?7, \
                  updated_at = ?8 WHERE id = ?9",
                 params![
-                    wc.revision_no, wc.rel_path, wc.file_sha256, wc.draft_fingerprint,
-                    wc.file_bytes, wc.status, wc.last_generated_at, wc.updated_at, existing.id
+                    wc.revision_no,
+                    wc.rel_path,
+                    wc.file_sha256,
+                    wc.draft_fingerprint,
+                    wc.file_bytes,
+                    wc.status,
+                    wc.last_generated_at,
+                    wc.updated_at,
+                    existing.id
                 ],
             )?;
             Ok(working_copy_get(conn, wc.depot_id, key)?.unwrap_or(existing))
@@ -352,7 +435,12 @@ pub fn working_copy_upsert(conn: &Connection, wc: &WorkingCopyRow) -> Result<Wor
     }
 }
 
-pub fn working_copy_set_status(conn: &Connection, depot_id: i64, template_key: &str, status: &str) -> Result<()> {
+pub fn working_copy_set_status(
+    conn: &Connection,
+    depot_id: i64,
+    template_key: &str,
+    status: &str,
+) -> Result<()> {
     if let Some(existing) = working_copy_get(conn, depot_id, template_key)? {
         conn.execute(
             "UPDATE working_copy SET status = ?1, updated_at = ?2 WHERE id = ?3",
@@ -386,7 +474,8 @@ pub struct OfficeRow {
     pub allow_duplicate: i64,
 }
 
-const OFFICE_COLS: &str = "id, name_ar, name_fr, addr_ar, addr_fr, wilaya, baladia, tasjil_office, tel, fax, \
+const OFFICE_COLS: &str =
+    "id, name_ar, name_fr, addr_ar, addr_fr, wilaya, baladia, tasjil_office, tel, fax, \
     mail, letters_ar, letters_fr, num_pattern, num_pad, allow_duplicate";
 
 fn office_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<OfficeRow> {
@@ -414,7 +503,11 @@ fn office_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<OfficeRow> {
 pub fn get_office(conn: &Connection) -> Result<OfficeRow> {
     conn.execute("INSERT OR IGNORE INTO office(id) VALUES(1)", [])?;
     Ok(conn
-        .query_row(&format!("SELECT {OFFICE_COLS} FROM office WHERE id = 1"), [], office_from)
+        .query_row(
+            &format!("SELECT {OFFICE_COLS} FROM office WHERE id = 1"),
+            [],
+            office_from,
+        )
         .optional()?
         .unwrap_or_default())
 }
@@ -426,8 +519,20 @@ pub fn save_office(conn: &Connection, o: &OfficeRow) -> Result<OfficeRow> {
          baladia = ?6, tasjil_office = ?7, tel = ?8, fax = ?9, mail = ?10, letters_ar = ?11, \
          letters_fr = ?12, num_pattern = ?13, num_pad = ?14, allow_duplicate = ?15 WHERE id = 1",
         params![
-            o.name_ar, o.name_fr, o.addr_ar, o.addr_fr, o.wilaya, o.baladia, o.tasjil_office,
-            o.tel, o.fax, o.mail, o.letters_ar, o.letters_fr, o.num_pattern, o.num_pad,
+            o.name_ar,
+            o.name_fr,
+            o.addr_ar,
+            o.addr_fr,
+            o.wilaya,
+            o.baladia,
+            o.tasjil_office,
+            o.tel,
+            o.fax,
+            o.mail,
+            o.letters_ar,
+            o.letters_fr,
+            o.num_pattern,
+            o.num_pad,
             o.allow_duplicate
         ],
     )?;
@@ -436,9 +541,11 @@ pub fn save_office(conn: &Connection, o: &OfficeRow) -> Result<OfficeRow> {
 
 pub fn setting_get(conn: &Connection, key: &str, default: Option<&str>) -> Result<Option<String>> {
     let value: Option<String> = conn
-        .query_row("SELECT value FROM settings WHERE key = ?1", params![key], |r| {
-            r.get::<_, Option<String>>(0)
-        })
+        .query_row(
+            "SELECT value FROM settings WHERE key = ?1",
+            params![key],
+            |r| r.get::<_, Option<String>>(0),
+        )
         .optional()?;
     Ok(value.flatten().or_else(|| default.map(str::to_string)))
 }
@@ -454,7 +561,11 @@ pub fn setting_set(conn: &Connection, key: &str, value: &str) -> Result<()> {
 
 /// JSON setting: `default` when missing or unparsable (never errors),
 /// exactly like `db.get_json_setting`.
-pub fn setting_get_json(conn: &Connection, key: &str, default: json::JsonValue) -> Result<json::JsonValue> {
+pub fn setting_get_json(
+    conn: &Connection,
+    key: &str,
+    default: json::JsonValue,
+) -> Result<json::JsonValue> {
     match setting_get(conn, key, None)? {
         Some(text) => Ok(json::parse(&text).unwrap_or(default)),
         None => Ok(default),
@@ -618,7 +729,6 @@ pub fn clauses_for_modele(conn: &Connection, modele_id: i64) -> Result<Vec<Claus
     Ok(rows)
 }
 
-
 // ---------------------------------------------------------------------------
 // App users (multi-user mode is disabled in the shipped single-user
 // build; the table + repo exist for the security service surface)
@@ -653,7 +763,14 @@ pub fn user_create(conn: &Connection, u: &UserRow) -> Result<i64> {
     conn.execute(
         "INSERT INTO app_user(username, display_name, password_hash, role, enabled, created_at) \
          VALUES(?1, ?2, ?3, ?4, ?5, ?6)",
-        params![u.username, u.display_name, u.password_hash, u.role, u.enabled, u.created_at],
+        params![
+            u.username,
+            u.display_name,
+            u.password_hash,
+            u.role,
+            u.enabled,
+            u.created_at
+        ],
     )?;
     Ok(conn.last_insert_rowid())
 }
@@ -758,7 +875,15 @@ pub fn delivery_create(conn: &Connection, r: &DeliveryRow) -> Result<i64> {
     conn.execute(
         "INSERT INTO delivery(acte_id, doc_kind, ref_no, recipient, delivered_at, state, note) \
          VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        params![r.acte_id, r.doc_kind, r.ref_no, r.recipient, r.delivered_at, r.state, r.note],
+        params![
+            r.acte_id,
+            r.doc_kind,
+            r.ref_no,
+            r.recipient,
+            r.delivered_at,
+            r.state,
+            r.note
+        ],
     )?;
     Ok(conn.last_insert_rowid())
 }
@@ -831,7 +956,14 @@ pub fn archive_seal_create(conn: &Connection, r: &ArchiveSealRow) -> Result<i64>
     conn.execute(
         "INSERT INTO archive_seal(acte_id, folder, manifest_sha256, files, created_at, note) \
          VALUES(?1, ?2, ?3, ?4, ?5, ?6)",
-        params![r.acte_id, r.folder, r.manifest_sha256, r.files, r.created_at, r.note],
+        params![
+            r.acte_id,
+            r.folder,
+            r.manifest_sha256,
+            r.files,
+            r.created_at,
+            r.note
+        ],
     )?;
     Ok(conn.last_insert_rowid())
 }
@@ -890,10 +1022,22 @@ mod tests {
         v2.acte_id = Some(1);
         attestation_create(&conn, &v2).unwrap();
 
-        assert_eq!(attestation_by_depot(&conn, 1).unwrap().unwrap().number, "ATT-2026-0002");
-        assert_eq!(attestation_by_acte(&conn, 1).unwrap().unwrap().revision_no, 2);
+        assert_eq!(
+            attestation_by_depot(&conn, 1).unwrap().unwrap().number,
+            "ATT-2026-0002"
+        );
+        assert_eq!(
+            attestation_by_acte(&conn, 1).unwrap().unwrap().revision_no,
+            2
+        );
         assert_eq!(attestations_for_depot(&conn, 1).unwrap().len(), 2);
-        assert_eq!(attestation_by_number(&conn, "ATT-2026-0001").unwrap().unwrap().revision_no, 1);
+        assert_eq!(
+            attestation_by_number(&conn, "ATT-2026-0001")
+                .unwrap()
+                .unwrap()
+                .revision_no,
+            1
+        );
 
         let g = GeneratedFileRow {
             id: 0,
@@ -914,13 +1058,29 @@ mod tests {
             idem_key: "k1".into(),
         };
         generated_create(&conn, &g).unwrap();
-        assert_eq!(generated_for_depot(&conn, 1, Some("full_draft")).unwrap().len(), 1);
-        assert_eq!(generated_for_depot(&conn, 1, Some("receipt")).unwrap().len(), 0);
+        assert_eq!(
+            generated_for_depot(&conn, 1, Some("full_draft"))
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            generated_for_depot(&conn, 1, Some("receipt"))
+                .unwrap()
+                .len(),
+            0
+        );
         // Acte fallback: no direct rows yet → depot's files.
         assert_eq!(generated_for_acte(&conn, 1, None).unwrap().len(), 1);
         generated_bind_acte(&conn, 1, 1).unwrap();
-        assert_eq!(generated_for_acte(&conn, 1, None).unwrap()[0].acte_id, Some(1));
-        assert_eq!(generated_by_uuid(&conn, "u1").unwrap().unwrap().sha256, "dd");
+        assert_eq!(
+            generated_for_acte(&conn, 1, None).unwrap()[0].acte_id,
+            Some(1)
+        );
+        assert_eq!(
+            generated_by_uuid(&conn, "u1").unwrap().unwrap().sha256,
+            "dd"
+        );
         assert_eq!(generated_by_idem(&conn, "k1").unwrap().unwrap().id, 1);
         assert!(generated_by_idem(&conn, "").unwrap().is_none());
     }
@@ -959,15 +1119,27 @@ mod tests {
         let stored2 = working_copy_upsert(&conn, &wc2).unwrap();
         assert_eq!(stored2.id, stored.id, "upsert reuses the live row");
         assert_eq!(working_copies_for_depot(&conn, 5).unwrap().len(), 1);
-        assert_eq!(working_copy_get(&conn, 5, "").unwrap().unwrap().file_sha256, "ff");
+        assert_eq!(
+            working_copy_get(&conn, 5, "").unwrap().unwrap().file_sha256,
+            "ff"
+        );
 
         working_copy_set_status(&conn, 5, "acte", "stale").unwrap();
-        assert_eq!(working_copy_get(&conn, 5, "acte").unwrap().unwrap().status, "stale");
+        assert_eq!(
+            working_copy_get(&conn, 5, "acte").unwrap().unwrap().status,
+            "stale"
+        );
 
         // Settings: plain + JSON (missing/invalid JSON → default).
         setting_set(&conn, "office.name", "مكتب التوثيق").unwrap();
-        assert_eq!(setting_get(&conn, "office.name", None).unwrap(), Some("مكتب التوثيق".into()));
-        assert_eq!(setting_get(&conn, "missing.key", Some("افتراضي")).unwrap(), Some("افتراضي".into()));
+        assert_eq!(
+            setting_get(&conn, "office.name", None).unwrap(),
+            Some("مكتب التوثيق".into())
+        );
+        assert_eq!(
+            setting_get(&conn, "missing.key", Some("افتراضي")).unwrap(),
+            Some("افتراضي".into())
+        );
 
         let party = json::parse("{\"capacity\":\"مالك\",\"version\":2}").unwrap();
         setting_set_json(&conn, "party.1", &party).unwrap();
@@ -1004,5 +1176,4 @@ mod tests {
         assert_eq!(row.group_code, "main");
         assert_eq!(row.active, 1);
     }
-
 }

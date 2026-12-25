@@ -10,8 +10,16 @@ use crate::sha256::sha256_hex;
 /// `ATT-2026-D0001` before indexing (tag `D`) or `ATT-2026-0001`,
 /// with `-{bis}` and `-R{revision}` suffixes.
 pub fn attestation_number(year: i64, num: i64, bis: i64, revision: i64, tag: &str) -> String {
-    let suffix = if bis == 0 { String::new() } else { format!("-{bis}") };
-    let rev = if revision <= 1 { String::new() } else { format!("-R{revision}") };
+    let suffix = if bis == 0 {
+        String::new()
+    } else {
+        format!("-{bis}")
+    };
+    let rev = if revision <= 1 {
+        String::new()
+    } else {
+        format!("-R{revision}")
+    };
     format!("ATT-{year}-{tag}{num:04}{suffix}{rev}")
 }
 
@@ -108,7 +116,10 @@ mod tests {
         assert_eq!(attestation_number(2026, 1, 0, 1, ""), "ATT-2026-0001");
         assert_eq!(attestation_number(2026, 42, 0, 2, ""), "ATT-2026-0042-R2");
         assert_eq!(attestation_number(2026, 7, 1, 1, ""), "ATT-2026-0007-1");
-        assert_eq!(attestation_number(2026, 12345, 0, 3, "D"), "ATT-2026-D12345-R3");
+        assert_eq!(
+            attestation_number(2026, 12345, 0, 3, "D"),
+            "ATT-2026-D12345-R3"
+        );
     }
 
     #[test]
@@ -131,7 +142,10 @@ mod tests {
         assert_eq!(payload.number, "ATT-2026-D0012-R2");
         assert_eq!(payload.acte_id, None);
         // Golden SHA-256 of "# عقد\nنص" from Python hashlib.
-        assert_eq!(payload.brouillon_sha, "26e9471f8fc67ba71d05bd66962537c562008eb747a21eaecc5bce7544d624a3");
+        assert_eq!(
+            payload.brouillon_sha,
+            "26e9471f8fc67ba71d05bd66962537c562008eb747a21eaecc5bce7544d624a3"
+        );
         assert!(verify_snapshot(&payload, "# عقد\nنص"));
         assert!(verify_docx(&payload, b"PKG\x03\x04 fake docx"));
         assert!(!verify_docx(&payload, b"tampered"));
@@ -139,8 +153,27 @@ mod tests {
 
     #[test]
     fn build_indexed_uses_acte_numbering() {
-        let acte = ActeRef { id: 5, year: 2026, num: 980, bis: 1 };
-        let payload = build_attestation(9, 2026, 12, Some(&acte), "x", b"y", "p", "s", "", 1, Some(3), "2026-01-01T00:00:00+00:00", "tplsha");
+        let acte = ActeRef {
+            id: 5,
+            year: 2026,
+            num: 980,
+            bis: 1,
+        };
+        let payload = build_attestation(
+            9,
+            2026,
+            12,
+            Some(&acte),
+            "x",
+            b"y",
+            "p",
+            "s",
+            "",
+            1,
+            Some(3),
+            "2026-01-01T00:00:00+00:00",
+            "tplsha",
+        );
         assert_eq!(payload.number, "ATT-2026-0980-1");
         assert_eq!(payload.acte_id, Some(5));
         assert_eq!(payload.template_sha, "tplsha");

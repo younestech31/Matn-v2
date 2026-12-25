@@ -9,7 +9,9 @@
 
 use crate::approval::resolve_signing;
 use crate::numbering::require_depot;
-use matn_arabic::numbers::{amount_to_words_full as amount_words, format_money_2dp, GrammaticalCase};
+use matn_arabic::numbers::{
+    amount_to_words_full as amount_words, format_money_2dp, GrammaticalCase,
+};
 use matn_storage::error::{Result, StorageError};
 use matn_storage::repos::{actes, depots, drafts, misc, persons as person_rows};
 use matn_storage::utcnow;
@@ -27,7 +29,11 @@ fn msg(text: impl Into<String>) -> StorageError {
 pub fn fmt_date(value: &str) -> String {
     let head: String = value.chars().take(10).collect();
     let parts: Vec<&str> = head.split('-').collect();
-    if parts.len() == 3 && parts.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())) {
+    if parts.len() == 3
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+    {
         let (y, m, d) = (parts[0], parts[1], parts[2]);
         if m.len() == 2 && d.len() == 2 && y.len() == 4 {
             return format!("{y}/{m}/{d}");
@@ -70,11 +76,21 @@ fn money_plain(cents: i128) -> String {
 fn khoms_cents(cents: i128) -> i128 {
     // round(cents / 5) half-up (away from zero on .5, matching Decimal).
     let q = (cents.abs() * 2 + 5) / 10;
-    if cents < 0 { -q } else { q }
+    if cents < 0 {
+        -q
+    } else {
+        q
+    }
 }
 
 fn amount_words(cents: i128) -> String {
-    amount_words(&money_plain(cents), "دينار جزائري", true, GrammaticalCase::Nom).unwrap_or_default()
+    amount_words(
+        &money_plain(cents),
+        "دينار جزائري",
+        true,
+        GrammaticalCase::Nom,
+    )
+    .unwrap_or_default()
 }
 
 fn office_values(office: &misc::OfficeRow) -> BTreeMap<String, String> {
@@ -93,12 +109,22 @@ fn office_values(office: &misc::OfficeRow) -> BTreeMap<String, String> {
     put(&mut values, "office_fax", &office.fax);
     put(&mut values, "office_mail", &office.mail);
     put(&mut values, "notaire_name", &office.name_ar);
-    put(&mut values, "notaire_title", &format!("الأستاذ/ {}", office.name_ar));
-    put(&mut values, "notaire_qualite", &format!("موثق بـ {}", office.wilaya));
+    put(
+        &mut values,
+        "notaire_title",
+        &format!("الأستاذ/ {}", office.name_ar),
+    );
+    put(
+        &mut values,
+        "notaire_qualite",
+        &format!("موثق بـ {}", office.wilaya),
+    );
     put(
         &mut values,
         "office_tel_fax",
-        format!("{} / {}", office.tel, office.fax).trim_matches(|c| c == ' ' || c == '/').to_string(),
+        format!("{} / {}", office.tel, office.fax)
+            .trim_matches(|c| c == ' ' || c == '/')
+            .to_string(),
     );
     values
 }
@@ -134,7 +160,10 @@ fn find_person(conn: &Connection, full_name: &str) -> Result<Option<matn_persons
     Ok(person_rows::find_by_full_name(conn, full_name)?.map(|r| person_from_row(&r)))
 }
 
-fn party_list(conn: &Connection, depot: &depots::DepotRow) -> Result<Vec<BTreeMap<String, String>>> {
+fn party_list(
+    conn: &Connection,
+    depot: &depots::DepotRow,
+) -> Result<Vec<BTreeMap<String, String>>> {
     let mut out = Vec::new();
     for name in [&depot.party1, &depot.party2] {
         if name.is_empty() {
@@ -143,12 +172,33 @@ fn party_list(conn: &Connection, depot: &depots::DepotRow) -> Result<Vec<BTreeMa
         let person = find_person(conn, name)?;
         let mut item = BTreeMap::new();
         item.insert("name".into(), name.clone());
-        item.insert("nom".into(), person.as_ref().map(|p| p.last_name.clone()).unwrap_or_default());
-        item.insert("prenom".into(), person.as_ref().map(|p| p.first_name.clone()).unwrap_or_default());
-        item.insert("id_number".into(), person.as_ref().map(|p| p.id_number.clone()).unwrap_or_default());
+        item.insert(
+            "nom".into(),
+            person
+                .as_ref()
+                .map(|p| p.last_name.clone())
+                .unwrap_or_default(),
+        );
+        item.insert(
+            "prenom".into(),
+            person
+                .as_ref()
+                .map(|p| p.first_name.clone())
+                .unwrap_or_default(),
+        );
+        item.insert(
+            "id_number".into(),
+            person
+                .as_ref()
+                .map(|p| p.id_number.clone())
+                .unwrap_or_default(),
+        );
         item.insert(
             "paragraph".into(),
-            person.as_ref().map(|p| p.paragraph(None)).unwrap_or_else(|| name.clone()),
+            person
+                .as_ref()
+                .map(|p| p.paragraph(None))
+                .unwrap_or_else(|| name.clone()),
         );
         out.push(item);
     }
@@ -164,18 +214,31 @@ fn fiscal_paragraphs(
     let seller = find_person(conn, &depot.party1)?;
     let buyer = find_person(conn, &depot.party2)?;
     let ref_line = match acte {
-        Some(a) => format!("مرجع العقد {} بتاريخ {}", a.repertoire, fmt_date(&a.act_date)),
+        Some(a) => format!(
+            "مرجع العقد {} بتاريخ {}",
+            a.repertoire,
+            fmt_date(&a.act_date)
+        ),
         None => format!("إيداع رقم {}/{}", depot.ref_no, depot.year),
     };
     let cents = money_cents(depot.declared_value);
     let mut out = BTreeMap::new();
     out.insert(
         "fiscal_par1".into(),
-        format!("عقد {type_label} — القيمة المصرحة {} دج", format_money_2dp(cents)),
+        format!(
+            "عقد {type_label} — القيمة المصرحة {} دج",
+            format_money_2dp(cents)
+        ),
     );
     out.insert("fiscal_par2".into(), ref_line);
-    out.insert("fiscal_par3".into(), seller.map(|p| p.paragraph(None)).unwrap_or_default());
-    out.insert("fiscal_par4".into(), buyer.map(|p| p.paragraph(None)).unwrap_or_default());
+    out.insert(
+        "fiscal_par3".into(),
+        seller.map(|p| p.paragraph(None)).unwrap_or_default(),
+    );
+    out.insert(
+        "fiscal_par4".into(),
+        buyer.map(|p| p.paragraph(None)).unwrap_or_default(),
+    );
     out.insert("fiscal_par5".into(), amount_words(cents));
     Ok(out)
 }
@@ -188,7 +251,9 @@ pub fn build_context(conn: &Connection, depot_id: i64, mode: &str) -> Result<Mer
     let act_date = if !signing.date.is_empty() {
         signing.date.clone()
     } else {
-        acte.as_ref().map(|a| a.act_date.clone()).unwrap_or_default()
+        acte.as_ref()
+            .map(|a| a.act_date.clone())
+            .unwrap_or_default()
     };
     let office = misc::get_office(conn)?;
     let mut values = office_values(&office);
@@ -200,7 +265,10 @@ pub fn build_context(conn: &Connection, depot_id: i64, mode: &str) -> Result<Mer
     let today = today_iso();
     let today_parts: Vec<&str> = today.split('-').collect();
     let (today_fmt, today_year) = if today_parts.len() == 3 {
-        (format!("{}/{}/{}", today_parts[0], today_parts[1], today_parts[2]), today_parts[0].to_string())
+        (
+            format!("{}/{}/{}", today_parts[0], today_parts[1], today_parts[2]),
+            today_parts[0].to_string(),
+        )
     } else {
         (today.clone(), String::new())
     };
@@ -212,7 +280,12 @@ pub fn build_context(conn: &Connection, depot_id: i64, mode: &str) -> Result<Mer
         ("c_2", depot.party2.clone()),
         ("party_1", depot.party1.clone()),
         ("party_2", depot.party2.clone()),
-        ("parties", format!("بين {} و {}", depot.party1, depot.party2).trim().to_string()),
+        (
+            "parties",
+            format!("بين {} و {}", depot.party1, depot.party2)
+                .trim()
+                .to_string(),
+        ),
         ("act_value", money.clone()),
         ("declared_value", money.clone()),
         ("act_value_letters", words.clone()),
@@ -253,7 +326,8 @@ pub fn build_context(conn: &Connection, depot_id: i64, mode: &str) -> Result<Mer
         );
         values.insert(
             "date2lettre_acte_only".into(),
-            matn_arabic::date_to_words(&act_date, true, GrammaticalCase::Nom, true).unwrap_or_default(),
+            matn_arabic::date_to_words(&act_date, true, GrammaticalCase::Nom, true)
+                .unwrap_or_default(),
         );
         values.insert(
             "anne2lettre_acte".into(),
@@ -273,9 +347,19 @@ pub fn build_context(conn: &Connection, depot_id: i64, mode: &str) -> Result<Mer
         values.insert("date2lettre_acte".into(), "[تاريخ الإمضاء]".into());
         values.insert("date2lettre_acte_only".into(), "[تاريخ الإمضاء]".into());
         values.insert("anne2lettre_acte".into(), "[السنة عند الإمضاء]".into());
-        values.insert("jourmois2lettre_acte".into(), "[اليوم والشهر عند الإمضاء]".into());
+        values.insert(
+            "jourmois2lettre_acte".into(),
+            "[اليوم والشهر عند الإمضاء]".into(),
+        );
     } else {
-        for key in ["date_acte", "act_date", "date2lettre_acte", "date2lettre_acte_only", "anne2lettre_acte", "jourmois2lettre_acte"] {
+        for key in [
+            "date_acte",
+            "act_date",
+            "date2lettre_acte",
+            "date2lettre_acte_only",
+            "anne2lettre_acte",
+            "jourmois2lettre_acte",
+        ] {
             values.insert(key.into(), String::new());
         }
     }
@@ -291,7 +375,10 @@ pub fn build_context(conn: &Connection, depot_id: i64, mode: &str) -> Result<Mer
             values.insert("pages_acte".into(), a.pages.to_string());
             let pages_words = matn_arabic::number_to_words(a.pages, GrammaticalCase::Nom, false)
                 .unwrap_or_default();
-            values.insert("pages2lettre_acte".into(), format!("{pages_words} ({})", a.pages));
+            values.insert(
+                "pages2lettre_acte".into(),
+                format!("{pages_words} ({})", a.pages),
+            );
             for (k, v) in fiscal_paragraphs(conn, &depot, &acte, &type_label)? {
                 values.insert(k, v);
             }
@@ -315,14 +402,26 @@ pub fn build_context(conn: &Connection, depot_id: i64, mode: &str) -> Result<Mer
             if mode == "working" {
                 values.insert("num_acte".into(), "[يُخصَّص عند الفهرسة]".into());
                 values.insert("n_anne".into(), "[قيد الفهرسة]".into());
-                values.insert("n_anne_year".into(), format!("[ملف رقم {}/{}]", depot.ref_no, depot.year));
+                values.insert(
+                    "n_anne_year".into(),
+                    format!("[ملف رقم {}/{}]", depot.ref_no, depot.year),
+                );
                 values.insert("repertoire".into(), "[غير مفهرس بعد]".into());
                 values.insert("repertoire_ar".into(), "[غير مفهرس بعد]".into());
                 values.insert("repertoire_paren".into(), "(غير مفهرس بعد)".into());
                 values.insert("pages_acte".into(), "—".into());
                 values.insert("pages2lettre_acte".into(), "—".into());
             } else {
-                for key in ["num_acte", "n_anne", "n_anne_year", "repertoire", "repertoire_ar", "repertoire_paren", "pages_acte", "pages2lettre_acte"] {
+                for key in [
+                    "num_acte",
+                    "n_anne",
+                    "n_anne_year",
+                    "repertoire",
+                    "repertoire_ar",
+                    "repertoire_paren",
+                    "pages_acte",
+                    "pages2lettre_acte",
+                ] {
                     values.insert(key.into(), String::new());
                 }
             }
@@ -335,7 +434,10 @@ pub fn build_context(conn: &Connection, depot_id: i64, mode: &str) -> Result<Mer
     let mut entity_tags: BTreeMap<String, String> = BTreeMap::new();
     for (index, name) in [&depot.party1, &depot.party2].iter().enumerate() {
         if let Some(person) = find_person(conn, name)? {
-            entity_tags.extend(matn_persons::entity_tags(&person, &format!("party{}.", index + 1)));
+            entity_tags.extend(matn_persons::entity_tags(
+                &person,
+                &format!("party{}.", index + 1),
+            ));
         }
     }
 
@@ -366,9 +468,11 @@ pub(crate) fn type_by_id(conn: &Connection, type_acte_id: i64) -> Result<String>
         return Ok(String::new());
     }
     let label: Option<String> = conn
-        .query_row("SELECT label_ar FROM type_acte WHERE id = ?1", rusqlite::params![type_acte_id], |r| {
-            r.get::<_, Option<String>>(0)
-        })
+        .query_row(
+            "SELECT label_ar FROM type_acte WHERE id = ?1",
+            rusqlite::params![type_acte_id],
+            |r| r.get::<_, Option<String>>(0),
+        )
         .ok()
         .flatten();
     Ok(label.unwrap_or_default())
@@ -414,12 +518,22 @@ pub fn render_preview(
     let recipe = matn_templates::recipes::get_recipe(template_key);
     let mut context = build_context(conn, depot_id, mode)?;
     let clauses: Vec<crate::docx_engine::ClauseText> = if recipe.include_clauses() {
-        clauses_for(conn, depot_id)?.iter().map(crate::docx_engine::ClauseText::from).collect()
+        clauses_for(conn, depot_id)?
+            .iter()
+            .map(crate::docx_engine::ClauseText::from)
+            .collect()
     } else {
         Vec::new()
     };
-    let (payload, report) = crate::docx_engine::render(&template_bytes(conn, vault, template_key)?, &mut context, &clauses, false, &[])?;
-    let should_paginate = apply_pagination.unwrap_or_else(|| recipe.pagination_policy() == "arabic_ordinal_footer");
+    let (payload, report) = crate::docx_engine::render(
+        &template_bytes(conn, vault, template_key)?,
+        &mut context,
+        &clauses,
+        false,
+        &[],
+    )?;
+    let should_paginate =
+        apply_pagination.unwrap_or_else(|| recipe.pagination_policy() == "arabic_ordinal_footer");
     let payload = if should_paginate {
         crate::docx_pagination::apply_dynamic_pagination(
             &payload,
@@ -437,7 +551,9 @@ pub fn render_preview(
 /// Clauses of the current draft with variables expanded and exclusions
 /// applied (reference `_clauses_for`).
 pub fn clauses_for(conn: &Connection, depot_id: i64) -> Result<Vec<matn_authoring::ClauseOut>> {
-    let markdown = drafts::by_depot(conn, depot_id)?.map(|d| d.markdown).unwrap_or_default();
+    let markdown = drafts::by_depot(conn, depot_id)?
+        .map(|d| d.markdown)
+        .unwrap_or_default();
     let values = crate::draft::variable_values(conn, depot_id)?;
     let excluded: Vec<usize> = crate::draft::exclusions(conn, depot_id)?
         .into_iter()
@@ -454,15 +570,33 @@ mod tests {
     use matn_storage::repos::persons as person_rows;
 
     fn seed_person(conn: &Connection) {
-        person_rows::create(conn, &person_rows::PersonRow {
-            id: 0, kind: "natural".into(), first_name: "أحمد".into(), last_name: "بن يوسف".into(),
-            father_name: "يوسف".into(), mother_name: String::new(), birth_date: "1990-05-17".into(),
-            birth_place: "وهران".into(), id_number: "123456".into(), id_issued_at: String::new(),
-            job: "موظف".into(), nationality: "جزائرية".into(), address: "حي 100 مسكن".into(),
-            legal_form: String::new(), legal_name: String::new(), legal_address: String::new(),
-            rc_number: String::new(), rc_date: String::new(), nif: String::new(), capital: 0.0,
-            nae: String::new(), created_at: "2026-03-01T00:00:00Z".into(),
-        })
+        person_rows::create(
+            conn,
+            &person_rows::PersonRow {
+                id: 0,
+                kind: "natural".into(),
+                first_name: "أحمد".into(),
+                last_name: "بن يوسف".into(),
+                father_name: "يوسف".into(),
+                mother_name: String::new(),
+                birth_date: "1990-05-17".into(),
+                birth_place: "وهران".into(),
+                id_number: "123456".into(),
+                id_issued_at: String::new(),
+                job: "موظف".into(),
+                nationality: "جزائرية".into(),
+                address: "حي 100 مسكن".into(),
+                legal_form: String::new(),
+                legal_name: String::new(),
+                legal_address: String::new(),
+                rc_number: String::new(),
+                rc_date: String::new(),
+                nif: String::new(),
+                capital: 0.0,
+                nae: String::new(),
+                created_at: "2026-03-01T00:00:00Z".into(),
+            },
+        )
         .unwrap();
     }
 
@@ -470,19 +604,36 @@ mod tests {
     fn context_official_unindexed() {
         let conn = open_memory().unwrap();
         seed_person(&conn);
-        let depot_id = create_depot(&conn, "أحمد بن يوسف", "محمد الأمين", "بيع عقار", &CreateDepotOptions {
-            declared_value: 5888.64,
-            received_at: Some("2026-03-01".into()),
-            ..Default::default()
-        })
+        let depot_id = create_depot(
+            &conn,
+            "أحمد بن يوسف",
+            "محمد الأمين",
+            "بيع عقار",
+            &CreateDepotOptions {
+                declared_value: 5888.64,
+                received_at: Some("2026-03-01".into()),
+                ..Default::default()
+            },
+        )
         .unwrap();
         // Signing date supplies act_date context.
-        depots::replace_signing_dates(&conn, depot_id, &[depots::SigningDateInput {
-            seq: None, signed_at: "2026-03-04".into(), party_label: String::new(),
-            note: String::new(), is_designated: true,
-        }])
+        depots::replace_signing_dates(
+            &conn,
+            depot_id,
+            &[depots::SigningDateInput {
+                seq: None,
+                signed_at: "2026-03-04".into(),
+                party_label: String::new(),
+                note: String::new(),
+                is_designated: true,
+            }],
+        )
         .unwrap();
-        conn.execute("UPDATE depot SET signing_date_rule = 'designated' WHERE id = ?1", rusqlite::params![depot_id]).unwrap();
+        conn.execute(
+            "UPDATE depot SET signing_date_rule = 'designated' WHERE id = ?1",
+            rusqlite::params![depot_id],
+        )
+        .unwrap();
 
         let ctx = build_context(&conn, depot_id, "official").unwrap();
         let v = &ctx.values;
@@ -490,15 +641,38 @@ mod tests {
         assert_eq!(v["c_1"], "أحمد بن يوسف");
         assert_eq!(v["parties"], "بين أحمد بن يوسف و محمد الأمين");
         assert_eq!(v["act_value"], "5,888.64");
-        assert!(v["act_value_letters"].contains("دينار جزائري"), "{}", v["act_value_letters"]);
-        assert!(v["act_value_letters"].contains("(5,888.64 دج)"), "{}", v["act_value_letters"]);
+        assert!(
+            v["act_value_letters"].contains("دينار جزائري"),
+            "{}",
+            v["act_value_letters"]
+        );
+        assert!(
+            v["act_value_letters"].contains("(5,888.64 دج)"),
+            "{}",
+            v["act_value_letters"]
+        );
         assert_eq!(v["date_acte"], "2026/03/04");
-        assert!(v["date2lettre_acte"].contains("2026-03-04"), "{}", v["date2lettre_acte"]);
-        assert_eq!(v["num_acte"], "", "official unindexed leaves numbering empty");
+        assert!(
+            v["date2lettre_acte"].contains("2026-03-04"),
+            "{}",
+            v["date2lettre_acte"]
+        );
+        assert_eq!(
+            v["num_acte"], "",
+            "official unindexed leaves numbering empty"
+        );
         assert_eq!(v["fiscal_par2"], "إيداع رقم 1/2026");
-        assert!(v["fiscal_par3"].contains("أحمد"), "party paragraph: {}", v["fiscal_par3"]);
+        assert!(
+            v["fiscal_par3"].contains("أحمد"),
+            "party paragraph: {}",
+            v["fiscal_par3"]
+        );
         assert_eq!(v["fiscal_par4"], "", "unknown buyer has no paragraph");
-        assert!(ctx.entity_tags.contains_key("party1.الاسم"), "tags: {:?}", ctx.entity_tags.keys().collect::<Vec<_>>());
+        assert!(
+            ctx.entity_tags.contains_key("party1.الاسم"),
+            "tags: {:?}",
+            ctx.entity_tags.keys().collect::<Vec<_>>()
+        );
         let parties = &ctx.lists["parties"];
         assert_eq!(parties.len(), 2);
         assert_eq!(parties[0]["nom"], "بن يوسف");
@@ -514,11 +688,17 @@ mod tests {
     #[test]
     fn context_working_no_signing_date() {
         let conn = open_memory().unwrap();
-        let depot_id = create_depot(&conn, "أ", "ب", "بيع", &CreateDepotOptions {
-            declared_value: 100.0,
-            received_at: Some("2026-01-02".into()),
-            ..Default::default()
-        })
+        let depot_id = create_depot(
+            &conn,
+            "أ",
+            "ب",
+            "بيع",
+            &CreateDepotOptions {
+                declared_value: 100.0,
+                received_at: Some("2026-01-02".into()),
+                ..Default::default()
+            },
+        )
         .unwrap();
         let ctx = build_context(&conn, depot_id, "working").unwrap();
         assert_eq!(ctx.values["date_acte"], "[تاريخ الإمضاء]");

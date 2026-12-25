@@ -34,7 +34,11 @@ const fn build_crc_table() -> [u32; 256] {
         let mut c = i as u32;
         let mut k = 0;
         while k < 8 {
-            c = if c & 1 != 0 { 0xEDB88320 ^ (c >> 1) } else { c >> 1 };
+            c = if c & 1 != 0 {
+                0xEDB88320 ^ (c >> 1)
+            } else {
+                c >> 1
+            };
             k += 1;
         }
         table[i] = c;
@@ -178,10 +182,12 @@ pub fn build_receipt(title: &str, lines: &[String], footer: &str) -> Vec<u8> {
 // ---------------------------------------------------------------------------
 
 fn get_u16(data: &[u8], at: usize) -> Option<u16> {
-    data.get(at..at + 2).map(|s| u16::from_le_bytes([s[0], s[1]]))
+    data.get(at..at + 2)
+        .map(|s| u16::from_le_bytes([s[0], s[1]]))
 }
 fn get_u32(data: &[u8], at: usize) -> Option<u32> {
-    data.get(at..at + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
+    data.get(at..at + 4)
+        .map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
 }
 
 /// Read one stored entry by name from a ZIP archive (local-header walk).
@@ -203,7 +209,9 @@ pub fn zip_read_stored(data: &[u8], wanted: &str) -> Option<Vec<u8>> {
             if method != 0 {
                 return None;
             }
-            return data.get(data_start..data_start + comp_size).map(|s| s.to_vec());
+            return data
+                .get(data_start..data_start + comp_size)
+                .map(|s| s.to_vec());
         }
         pos = data_start + comp_size;
     }
@@ -212,7 +220,9 @@ pub fn zip_read_stored(data: &[u8], wanted: &str) -> Option<Vec<u8>> {
 
 fn xml_unescape(text: &str) -> String {
     // Same replacement order as the reference: &amp; first.
-    text.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+    text.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
 }
 
 /// نصّ الوثيقة كما هو داخلها — يُستخدم للتحقق لا للعرض.
@@ -225,17 +235,25 @@ pub fn extract_text(payload: &[u8]) -> String {
     let mut cursor = 0usize;
     while let Some(p_start) = xml[cursor..].find("<w:p") {
         let p_start = cursor + p_start;
-        let Some(p_end_rel) = xml[p_start..].find("</w:p>") else { break };
+        let Some(p_end_rel) = xml[p_start..].find("</w:p>") else {
+            break;
+        };
         let p_end = p_start + p_end_rel + "</w:p>".len();
         let paragraph = &xml[p_start..p_end];
         let mut text = String::new();
         let mut pcursor = 0usize;
         while pcursor < paragraph.len() {
-            let Some(t_start_rel) = paragraph[pcursor..].find("<w:t") else { break };
+            let Some(t_start_rel) = paragraph[pcursor..].find("<w:t") else {
+                break;
+            };
             let t_start = pcursor + t_start_rel;
-            let Some(gt_rel) = paragraph[t_start..].find('>') else { break };
+            let Some(gt_rel) = paragraph[t_start..].find('>') else {
+                break;
+            };
             let inner_start = t_start + gt_rel + 1;
-            let Some(close_rel) = paragraph[inner_start..].find("</w:t>") else { break };
+            let Some(close_rel) = paragraph[inner_start..].find("</w:t>") else {
+                break;
+            };
             text.push_str(&paragraph[inner_start..inner_start + close_rel]);
             pcursor = inner_start + close_rel + "</w:t>".len();
         }
@@ -252,7 +270,10 @@ mod tests {
     // Golden: ce.receipt.extract_text(receipt.build_receipt(...)) round-trip.
     const TITLE: &str = "وصل تسليم";
     fn golden_lines() -> Vec<String> {
-        vec!["استلم السيد أحمد العقد رقم 980/2026".into(), "الطرف الثاني: شركة الأمل <&>".into()]
+        vec![
+            "استلم السيد أحمد العقد رقم 980/2026".into(),
+            "الطرف الثاني: شركة الأمل <&>".into(),
+        ]
     }
 
     #[test]

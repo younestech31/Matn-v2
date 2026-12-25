@@ -173,24 +173,64 @@ mod tests {
         assert_eq!(r.clause_mode(), "full_draft");
         assert_eq!(
             r.data_sources(),
-            &["office", "depot", "acte", "signing_dates", "parties", "draft_clauses", "registration"]
+            &[
+                "office",
+                "depot",
+                "acte",
+                "signing_dates",
+                "parties",
+                "draft_clauses",
+                "registration"
+            ]
         );
-        assert_eq!(r.required_tokens(), &["office_name", "office_addr", "type_acte", "num_acte", "date_acte"]);
+        assert_eq!(
+            r.required_tokens(),
+            &[
+                "office_name",
+                "office_addr",
+                "type_acte",
+                "num_acte",
+                "date_acte"
+            ]
+        );
         assert_eq!(r.pagination_policy(), "arabic_ordinal_footer");
-        assert_eq!(r.note(), "أصل العقد الرسمي — يستقبل كامل بنود المسودة المعتمدة مع ترقيم ديناميكي للصفحات.");
+        assert_eq!(
+            r.note(),
+            "أصل العقد الرسمي — يستقبل كامل بنود المسودة المعتمدة مع ترقيم ديناميكي للصفحات."
+        );
     }
 
     #[test]
     fn clause_consumers_and_pagination() {
         // Only main-deed style documents consume clauses.
-        let consumers: Vec<&str> = DOCUMENT_RECIPES.iter().filter(|r| r.include_clauses).map(|r| r.key).collect();
-        assert_eq!(consumers, vec!["acte", "copie_acte", "extrait", "attistation", "publication", "extrait_donation"]);
+        let consumers: Vec<&str> = DOCUMENT_RECIPES
+            .iter()
+            .filter(|r| r.include_clauses)
+            .map(|r| r.key)
+            .collect();
+        assert_eq!(
+            consumers,
+            vec![
+                "acte",
+                "copie_acte",
+                "extrait",
+                "attistation",
+                "publication",
+                "extrait_donation"
+            ]
+        );
         // Receipts/slips never paginate; the deed policies are explicit.
         assert_eq!(doc_type_by_key("boal").unwrap().doc_type, "boal");
         assert_eq!(get_recipe("boal").pagination_policy(), "none");
         assert_eq!(get_recipe("fiscale").clause_mode(), "none");
-        assert_eq!(get_recipe("fiscale").required_tokens(), &["office_name", "num_acte", "act_value", "c_1", "c_2"]);
-        assert_eq!(get_recipe("statistiques").data_sources(), &["office", "statistics"]);
+        assert_eq!(
+            get_recipe("fiscale").required_tokens(),
+            &["office_name", "num_acte", "act_value", "c_1", "c_2"]
+        );
+        assert_eq!(
+            get_recipe("statistiques").data_sources(),
+            &["office", "statistics"]
+        );
     }
 
     #[test]

@@ -9,8 +9,8 @@ use matn_domain::lifecycle::State;
 use matn_storage::audit::{append as audit_append, VaultState};
 use matn_storage::error::{Result, StorageError};
 use matn_storage::repos::{actes, depots, misc};
-use matn_storage::vault::Vault;
 use matn_storage::utcnow;
+use matn_storage::vault::Vault;
 use rusqlite::Connection;
 
 fn msg(text: impl Into<String>) -> StorageError {
@@ -43,7 +43,12 @@ pub fn create_type(conn: &Connection, label: &str, group_code: &str) -> Result<i
     misc::type_acte_ensure(conn, label, group_code)
 }
 
-pub fn add_required_document(conn: &Connection, type_label: &str, label: &str, mandatory: bool) -> Result<()> {
+pub fn add_required_document(
+    conn: &Connection,
+    type_label: &str,
+    label: &str,
+    mandatory: bool,
+) -> Result<()> {
     let type_row = misc::type_acte_by_label(conn, type_label)?
         .ok_or_else(|| msg(format!("نوع العقد غير موجود: {type_label}")))?;
     let position = depots::required_count(conn)?;
@@ -59,7 +64,11 @@ pub fn type_docs_enforced(conn: &Connection, type_acte_id: i64) -> Result<bool> 
 }
 
 pub fn set_docs_enforced(conn: &Connection, type_acte_id: i64, enforced: bool) -> Result<()> {
-    misc::setting_set(conn, &format!("{DOCS_POLICY_PREFIX}{type_acte_id}"), if enforced { "1" } else { "0" })
+    misc::setting_set(
+        conn,
+        &format!("{DOCS_POLICY_PREFIX}{type_acte_id}"),
+        if enforced { "1" } else { "0" },
+    )
 }
 
 #[derive(Debug, Clone, Default)]
@@ -80,7 +89,11 @@ pub fn create_depot(
     type_label: &str,
     opts: &CreateDepotOptions,
 ) -> Result<i64> {
-    let actor = if opts.actor.is_empty() { "local" } else { &opts.actor };
+    let actor = if opts.actor.is_empty() {
+        "local"
+    } else {
+        &opts.actor
+    };
     let type_id = match misc::type_acte_by_label(conn, type_label)? {
         Some(row) => row.id,
         None => misc::type_acte_ensure(conn, type_label, "")?,
@@ -92,7 +105,12 @@ pub fn create_depot(
         .filter(|d| !d.trim().is_empty())
         .cloned()
         .unwrap_or_else(|| today.clone());
-    let year: i64 = received_at.chars().take(4).collect::<String>().parse().unwrap_or(0);
+    let year: i64 = received_at
+        .chars()
+        .take(4)
+        .collect::<String>()
+        .parse()
+        .unwrap_or(0);
     let ref_no = depots::next_ref(conn, year)?;
     let depot_id = depots::create(
         conn,
@@ -172,7 +190,12 @@ pub fn docs_completeness(conn: &Connection, depot_id: i64) -> Result<depots::Doc
 }
 
 /// Informational confirmation only — never advances the lifecycle state.
-pub fn confirm_docs_complete(conn: &Connection, depot_id: i64, complete: bool, actor: &str) -> Result<depots::DocsCompleteness> {
+pub fn confirm_docs_complete(
+    conn: &Connection,
+    depot_id: i64,
+    complete: bool,
+    actor: &str,
+) -> Result<depots::DocsCompleteness> {
     require_depot(conn, depot_id)?;
     let flag = i64::from(complete);
     depots::set_complete(conn, depot_id, complete)?;
@@ -214,7 +237,11 @@ pub fn attach_document(
     if payload.is_empty() {
         return Err(msg("ملف فارغ"));
     }
-    let mime = if mime.is_empty() { mime_of(filename, payload) } else { mime };
+    let mime = if mime.is_empty() {
+        mime_of(filename, payload)
+    } else {
+        mime
+    };
     if !ALLOWED_DOC_MIME.contains(&mime) {
         return Err(msg("صيغة غير مسموحة: يُقبل PDF أو JPG أو PNG فقط"));
     }
@@ -308,16 +335,26 @@ pub fn verify_attachments(conn: &Connection, vault: &Vault, depot_id: i64) -> Re
     let mut bad = Vec::new();
     for row in &rows {
         match vault.read(&attachment_rel(&row.stored_uuid), None) {
-            Err(_) => bad.push(BadAttachment { label: row.label.clone(), reason: "missing-or-locked".into() }),
+            Err(_) => bad.push(BadAttachment {
+                label: row.label.clone(),
+                reason: "missing-or-locked".into(),
+            }),
             Ok(payload) => {
                 checked += 1;
                 if !row.sha256.is_empty() && matn_domain::sha256_hex(&payload) != row.sha256 {
-                    bad.push(BadAttachment { label: row.label.clone(), reason: "hash-mismatch".into() });
+                    bad.push(BadAttachment {
+                        label: row.label.clone(),
+                        reason: "hash-mismatch".into(),
+                    });
                 }
             }
         }
     }
-    Ok(VerifyReport { checked, bad: bad.clone(), ok: bad.is_empty() })
+    Ok(VerifyReport {
+        checked,
+        bad: bad.clone(),
+        ok: bad.is_empty(),
+    })
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -331,7 +368,13 @@ pub struct DepotSearchRow {
 
 /// Post-decrypt search (reference `search_depots`): scans decrypted
 /// rows because party names are sealed at rest.
-pub fn search_depots(conn: &Connection, query: &str, state: Option<&str>, only_missing: bool, limit: i64) -> Result<Vec<DepotSearchRow>> {
+pub fn search_depots(
+    conn: &Connection,
+    query: &str,
+    state: Option<&str>,
+    only_missing: bool,
+    limit: i64,
+) -> Result<Vec<DepotSearchRow>> {
     let needle = query.trim().to_lowercase();
     let mut rows = Vec::new();
     for depot in depots::all_recent_first(conn)? {
@@ -360,7 +403,13 @@ pub fn search_depots(conn: &Connection, query: &str, state: Option<&str>, only_m
         }
         let completeness = docs_completeness(conn, depot.id)?;
         let missing_count = completeness.missing_documents.len();
-        rows.push(DepotSearchRow { depot, missing, missing_count, completeness, acte });
+        rows.push(DepotSearchRow {
+            depot,
+            missing,
+            missing_count,
+            completeness,
+            acte,
+        });
         if limit > 0 && rows.len() as i64 >= limit {
             break;
         }
@@ -376,7 +425,10 @@ pub struct FollowupSettings {
 }
 
 fn clamped_setting(conn: &Connection, key: &str, default: i64) -> i64 {
-    let raw = misc::setting_get(conn, key, None).ok().flatten().unwrap_or_else(|| default.to_string());
+    let raw = misc::setting_get(conn, key, None)
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| default.to_string());
     raw.trim().parse::<i64>().unwrap_or(default).clamp(1, 365)
 }
 
@@ -390,7 +442,12 @@ pub fn followup_settings(conn: &Connection) -> Result<FollowupSettings> {
     })
 }
 
-pub fn set_followup_settings(conn: &Connection, stale_days: Option<i64>, reminder_days: Option<i64>, channel: Option<&str>) -> Result<FollowupSettings> {
+pub fn set_followup_settings(
+    conn: &Connection,
+    stale_days: Option<i64>,
+    reminder_days: Option<i64>,
+    channel: Option<&str>,
+) -> Result<FollowupSettings> {
     if let Some(v) = stale_days {
         misc::setting_set(conn, "followup.stale_days", &v.clamp(1, 365).to_string())?;
     }
@@ -410,7 +467,8 @@ mod tests {
     use std::path::PathBuf;
 
     fn test_vault(tag: &str) -> (Vault, PathBuf) {
-        let dir = std::env::temp_dir().join(format!("matn-depot-test-{tag}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("matn-depot-test-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         (Vault::plain(&dir).unwrap(), dir)
     }
@@ -422,11 +480,17 @@ mod tests {
         add_required_document(conn, "بيع عقار", "الهوية", true).unwrap();
         add_required_document(conn, "بيع عقار", "الرخصة", true).unwrap();
         add_required_document(conn, "بيع عقار", "صورة شمسية", false).unwrap();
-        create_depot(conn, "أحمد بن يوسف", "محمد", "بيع عقار", &CreateDepotOptions {
-            declared_value: 500000.0,
-            received_at: Some("2026-03-01".into()),
-            ..Default::default()
-        })
+        create_depot(
+            conn,
+            "أحمد بن يوسف",
+            "محمد",
+            "بيع عقار",
+            &CreateDepotOptions {
+                declared_value: 500000.0,
+                received_at: Some("2026-03-01".into()),
+                ..Default::default()
+            },
+        )
         .unwrap()
     }
 
@@ -439,7 +503,10 @@ mod tests {
         assert_eq!(depot.state, "DEPOSIT");
         assert_eq!(depot_documents_count(&conn, id), 3);
 
-        assert_eq!(missing_documents(&conn, id).unwrap(), vec!["الهوية".to_string(), "الرخصة".to_string()]);
+        assert_eq!(
+            missing_documents(&conn, id).unwrap(),
+            vec!["الهوية".to_string(), "الرخصة".to_string()]
+        );
         // Bare flag does not satisfy the gate.
         mark_document(&conn, id, "الهوية", true).unwrap();
         assert_eq!(missing_documents(&conn, id).unwrap().len(), 2);
@@ -467,20 +534,35 @@ mod tests {
         let (vault, root) = test_vault("attach");
         let id = seeded(&conn);
 
-        let bad = attach_document(&conn, &vault, id, "الهوية", "evil.exe", b"MZxxxx", "", "local");
+        let bad = attach_document(
+            &conn,
+            &vault,
+            id,
+            "الهوية",
+            "evil.exe",
+            b"MZxxxx",
+            "",
+            "local",
+        );
         assert!(bad.is_err(), "exe must be refused");
 
-        let out = attach_document(&conn, &vault, id, "الهوية", "بطاقة.pdf", PDF, "", "local").unwrap();
+        let out =
+            attach_document(&conn, &vault, id, "الهوية", "بطاقة.pdf", PDF, "", "local").unwrap();
         assert_eq!(out.mime, "application/pdf");
         assert_eq!(out.bytes, PDF.len() as i64);
         assert_eq!(out.sha256, matn_domain::sha256_hex(PDF));
-        assert_eq!(missing_documents(&conn, id).unwrap(), vec!["الرخصة".to_string()]);
+        assert_eq!(
+            missing_documents(&conn, id).unwrap(),
+            vec!["الرخصة".to_string()]
+        );
 
         let report = verify_attachments(&conn, &vault, id).unwrap();
         assert!(report.ok);
         assert_eq!(report.checked, 1);
 
-        let row = depots::document_by_label(&conn, id, "الهوية").unwrap().unwrap();
+        let row = depots::document_by_label(&conn, id, "الهوية")
+            .unwrap()
+            .unwrap();
         assert_eq!(document_bytes(&conn, &vault, row.id).unwrap(), PDF);
 
         // Tamper with the vault file → hash-mismatch detected.
@@ -515,19 +597,37 @@ mod tests {
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].depot.id, id);
         assert_eq!(hits[0].missing_count, 2);
-        assert!(search_depots(&conn, "لا أحد", None, false, 500).unwrap().is_empty());
-        assert_eq!(search_depots(&conn, "", Some("DEPOSIT"), true, 500).unwrap().len(), 1);
-        assert!(search_depots(&conn, "", Some("APPROVED"), false, 500).unwrap().is_empty());
-        assert!(search_depots(&conn, "1", None, false, 500).unwrap().len() >= 1, "ref_no searchable");
+        assert!(search_depots(&conn, "لا أحد", None, false, 500)
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            search_depots(&conn, "", Some("DEPOSIT"), true, 500)
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(search_depots(&conn, "", Some("APPROVED"), false, 500)
+            .unwrap()
+            .is_empty());
+        assert!(
+            search_depots(&conn, "1", None, false, 500).unwrap().len() >= 1,
+            "ref_no searchable"
+        );
     }
 
     #[test]
     fn followup_settings_clamped() {
         let conn = open_memory().unwrap();
         let s = followup_settings(&conn).unwrap();
-        assert_eq!((s.stale_days, s.reminder_days, s.channel.as_str()), (3, 7, "هاتف"));
+        assert_eq!(
+            (s.stale_days, s.reminder_days, s.channel.as_str()),
+            (3, 7, "هاتف")
+        );
         let s = set_followup_settings(&conn, Some(9999), Some(0), Some("بريد")).unwrap();
-        assert_eq!((s.stale_days, s.reminder_days, s.channel.as_str()), (365, 1, "بريد"));
+        assert_eq!(
+            (s.stale_days, s.reminder_days, s.channel.as_str()),
+            (365, 1, "بريد")
+        );
         misc::setting_set(&conn, "followup.stale_days", "ليس عددا").unwrap();
         assert_eq!(followup_settings(&conn).unwrap().stale_days, 3);
     }

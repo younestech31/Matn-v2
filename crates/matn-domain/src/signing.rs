@@ -53,7 +53,8 @@ pub fn clean_signing_dates(inputs: &[SigningDateInput]) -> Result<Vec<SigningDat
         if raw_date.is_empty() {
             return Err(format!("تاريخ الإمضاء #{n} فارغ"));
         }
-        let parsed = parse_date(&raw_date).map_err(|_| format!("تاريخ الإمضاء #{n} غير صالح: {raw_date}"))?;
+        let parsed =
+            parse_date(&raw_date).map_err(|_| format!("تاريخ الإمضاء #{n} غير صالح: {raw_date}"))?;
         let is_des = item.is_designated && !designated_seen;
         if is_des {
             designated_seen = true;
@@ -142,23 +143,45 @@ mod tests {
     use super::*;
 
     fn entry(seq: i64, date: &str, designated: bool) -> SigningDateEntry {
-        SigningDateEntry { seq, signed_at: date.into(), party_label: String::new(), note: String::new(), is_designated: designated }
+        SigningDateEntry {
+            seq,
+            signed_at: date.into(),
+            party_label: String::new(),
+            note: String::new(),
+            is_designated: designated,
+        }
     }
 
     #[test]
     fn rules_first_last_designated() {
-        let dates = vec![entry(1, "2026-01-01", false), entry(2, "2026-02-02", true), entry(3, "2026-03-03", false)];
-        assert_eq!(resolve_signing_date("last", "", &dates, None).date, "2026-03-03");
-        assert_eq!(resolve_signing_date("first", "", &dates, None).date, "2026-01-01");
+        let dates = vec![
+            entry(1, "2026-01-01", false),
+            entry(2, "2026-02-02", true),
+            entry(3, "2026-03-03", false),
+        ];
+        assert_eq!(
+            resolve_signing_date("last", "", &dates, None).date,
+            "2026-03-03"
+        );
+        assert_eq!(
+            resolve_signing_date("first", "", &dates, None).date,
+            "2026-01-01"
+        );
         let r = resolve_signing_date("last", "designated", &dates, None);
         assert_eq!(r.date, "2026-02-02");
         assert_eq!(r.source, "signing_date");
         assert_eq!(r.rule, "designated");
         assert_eq!(r.rule_label, "التاريخ المعيّن (المحدَّد)");
         // Unknown override falls back to the office default.
-        assert_eq!(resolve_signing_date("first", "bogus", &dates, None).date, "2026-01-01");
+        assert_eq!(
+            resolve_signing_date("first", "bogus", &dates, None).date,
+            "2026-01-01"
+        );
         // Unknown default sanitizes to "last".
-        assert_eq!(resolve_signing_date("bogus", "", &dates, None).date, "2026-03-03");
+        assert_eq!(
+            resolve_signing_date("bogus", "", &dates, None).date,
+            "2026-03-03"
+        );
     }
 
     #[test]
@@ -179,8 +202,18 @@ mod tests {
     #[test]
     fn cleaning_validates_and_dedupes_designated() {
         let inputs = vec![
-            SigningDateInput { signed_at: "04/03/2026".into(), party_label: " الطرف الأول ".into(), note: String::new(), is_designated: true },
-            SigningDateInput { signed_at: "2026-03-05".into(), party_label: String::new(), note: String::new(), is_designated: true },
+            SigningDateInput {
+                signed_at: "04/03/2026".into(),
+                party_label: " الطرف الأول ".into(),
+                note: String::new(),
+                is_designated: true,
+            },
+            SigningDateInput {
+                signed_at: "2026-03-05".into(),
+                party_label: String::new(),
+                note: String::new(),
+                is_designated: true,
+            },
         ];
         let cleaned = clean_signing_dates(&inputs).unwrap();
         assert_eq!(cleaned[0].signed_at, "2026-03-04");
@@ -188,9 +221,19 @@ mod tests {
         assert!(cleaned[0].is_designated);
         assert!(!cleaned[1].is_designated);
 
-        let bad = vec![SigningDateInput { signed_at: "2026-13-01".into(), party_label: String::new(), note: String::new(), is_designated: false }];
+        let bad = vec![SigningDateInput {
+            signed_at: "2026-13-01".into(),
+            party_label: String::new(),
+            note: String::new(),
+            is_designated: false,
+        }];
         assert!(clean_signing_dates(&bad).unwrap_err().contains("غير صالح"));
-        let empty = vec![SigningDateInput { signed_at: "  ".into(), party_label: String::new(), note: String::new(), is_designated: false }];
+        let empty = vec![SigningDateInput {
+            signed_at: "  ".into(),
+            party_label: String::new(),
+            note: String::new(),
+            is_designated: false,
+        }];
         assert!(clean_signing_dates(&empty).unwrap_err().contains("فارغ"));
     }
 }

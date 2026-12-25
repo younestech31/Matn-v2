@@ -17,7 +17,9 @@ impl fmt::Display for StorageError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             StorageError::Sql(e) => write!(f, "{e}"),
-            StorageError::ForeignKeyCheck(m) => write!(f, "ترحيل غير سليم: مخالفات مفاتيح أجنبية: {m}"),
+            StorageError::ForeignKeyCheck(m) => {
+                write!(f, "ترحيل غير سليم: مخالفات مفاتيح أجنبية: {m}")
+            }
             StorageError::Locked(m) => write!(f, "{m}"),
             StorageError::Message(m) => write!(f, "{m}"),
         }

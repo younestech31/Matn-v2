@@ -9,7 +9,9 @@
 //! mirrored on depot+acte (`state.transition` audit), `acte.index`
 //! audit.
 
-use matn_domain::chain::{verify_numbering_chain as verify_chain_core, ChainVerification, ChainedActe};
+use matn_domain::chain::{
+    verify_numbering_chain as verify_chain_core, ChainVerification, ChainedActe,
+};
 use matn_domain::lifecycle::{Actor, GateContext, Lifecycle, State};
 use matn_domain::numbering::{assign as domain_assign, Numbering};
 use matn_domain::signing::{resolve_signing_date, SigningDateEntry};
@@ -57,7 +59,13 @@ pub(crate) fn require_depot(conn: &Connection, depot_id: i64) -> Result<depots::
 
 /// Mirror a state change onto depot + its acte, with the
 /// `state.transition` audit (reference `_set_state`).
-pub(crate) fn set_state_mirrored(conn: &Connection, depot_id: i64, target: &str, actor_label: &str, reason: &str) -> Result<()> {
+pub(crate) fn set_state_mirrored(
+    conn: &Connection,
+    depot_id: i64,
+    target: &str,
+    actor_label: &str,
+    reason: &str,
+) -> Result<()> {
     let depot = require_depot(conn, depot_id)?;
     depots::set_state(conn, depot_id, target)?;
     if let Some(acte) = actes::by_depot(conn, depot_id)? {
@@ -87,7 +95,11 @@ pub(crate) fn docs_enforced(conn: &Connection, type_acte_id: i64) -> Result<bool
     Ok(misc::setting_get(conn, &key, None)?.as_deref() == Some("1"))
 }
 
-fn effective_act_date(conn: &Connection, depot: &depots::DepotRow, requested: &Option<String>) -> Result<String> {
+fn effective_act_date(
+    conn: &Connection,
+    depot: &depots::DepotRow,
+    requested: &Option<String>,
+) -> Result<String> {
     if let Some(d) = requested {
         if !d.trim().is_empty() {
             return Ok(d.clone());
@@ -103,7 +115,8 @@ fn effective_act_date(conn: &Connection, depot: &depots::DepotRow, requested: &O
             is_designated: s.is_designated != 0,
         })
         .collect();
-    let office_default = misc::setting_get(conn, "signing.date_rule", Some("last"))?.unwrap_or_else(|| "last".to_string());
+    let office_default = misc::setting_get(conn, "signing.date_rule", Some("last"))?
+        .unwrap_or_else(|| "last".to_string());
     let resolved = resolve_signing_date(&office_default, &depot.signing_date_rule, &entries, None);
     if !resolved.date.is_empty() {
         return Ok(resolved.date);
@@ -113,7 +126,11 @@ fn effective_act_date(conn: &Connection, depot: &depots::DepotRow, requested: &O
 }
 
 pub fn index_acte(conn: &Connection, depot_id: i64, opts: &IndexOptions) -> Result<actes::ActeRow> {
-    let actor_label = if opts.actor.is_empty() { "local" } else { &opts.actor };
+    let actor_label = if opts.actor.is_empty() {
+        "local"
+    } else {
+        &opts.actor
+    };
     let depot = require_depot(conn, depot_id)?;
     if depot.is_approved == 0 {
         return Err(msg("لا يمكن الفهرسة قبل اعتماد المسوّدة وتوقيعها"));
@@ -136,8 +153,16 @@ pub fn index_acte(conn: &Connection, depot_id: i64, opts: &IndexOptions) -> Resu
         missing_documents: missing,
         docs_enforced: docs_enforced(conn, depot.type_acte_id)?,
         attachments_bad,
-        type_acte_id: if depot.type_acte_id != 0 { Some(depot.type_acte_id.to_string()) } else { None },
-        declared_value: if depot.declared_value != 0.0 { Some(depot.declared_value.to_string()) } else { None },
+        type_acte_id: if depot.type_acte_id != 0 {
+            Some(depot.type_acte_id.to_string())
+        } else {
+            None
+        },
+        declared_value: if depot.declared_value != 0.0 {
+            Some(depot.declared_value.to_string())
+        } else {
+            None
+        },
         party1: depot.party1.clone(),
         ..GateContext::default()
     };
@@ -148,7 +173,12 @@ pub fn index_acte(conn: &Connection, depot_id: i64, opts: &IndexOptions) -> Resu
     }
 
     let effective_date = effective_act_date(conn, &depot, &opts.act_date)?;
-    let year: i64 = effective_date.chars().take(4).collect::<String>().parse().map_err(|_| msg("تاريخ العقد غير سليم"))?;
+    let year: i64 = effective_date
+        .chars()
+        .take(4)
+        .collect::<String>()
+        .parse()
+        .map_err(|_| msg("تاريخ العقد غير سليم"))?;
     let cfg = numbering_config(conn)?;
     let (num, bis) = domain_assign(
         |y, n, b| actes::exists_repertoire(conn, y, n, b).unwrap_or(false),
@@ -158,7 +188,9 @@ pub fn index_acte(conn: &Connection, depot_id: i64, opts: &IndexOptions) -> Resu
         0,
     )
     .map_err(|e| msg(e.to_string()))?;
-    let repertoire = cfg.format(num, year, bis, false).map_err(|e| msg(e.to_string()))?;
+    let repertoire = cfg
+        .format(num, year, bis, false)
+        .map_err(|e| msg(e.to_string()))?;
 
     let acte_id = actes::create(
         conn,
@@ -194,7 +226,10 @@ pub fn index_acte(conn: &Connection, depot_id: i64, opts: &IndexOptions) -> Resu
         "numbering.chain",
         "acte",
         &acte_id.to_string(),
-        &format!("seq={seq} hash={}… head={head_acts}", &digest.chars().take(16).collect::<String>()),
+        &format!(
+            "seq={seq} hash={}… head={head_acts}",
+            &digest.chars().take(16).collect::<String>()
+        ),
         "REQ-NUM-01",
         VaultState::Open,
     )?;
@@ -237,7 +272,11 @@ pub fn verify_numbering_chain(conn: &Connection) -> Result<ChainVerification> {
         .collect();
     let all = actes::all(conn)?;
     let all_year_num: Vec<(i64, i64)> = all.iter().map(|a| (a.year, a.num)).collect();
-    Ok(verify_chain_core(&chained, &all_year_num, &all_heads(conn)?))
+    Ok(verify_chain_core(
+        &chained,
+        &all_year_num,
+        &all_heads(conn)?,
+    ))
 }
 
 #[cfg(test)]
@@ -247,7 +286,11 @@ mod tests {
     use matn_storage::repos::depots as drepo;
 
     fn seed_depot(conn: &Connection, id: i64, approved: bool, state: &str) {
-        conn.execute("INSERT INTO type_acte(id, label_ar) VALUES(1, 'بيع عقار') ON CONFLICT(id) DO NOTHING", []).unwrap();
+        conn.execute(
+            "INSERT INTO type_acte(id, label_ar) VALUES(1, 'بيع عقار') ON CONFLICT(id) DO NOTHING",
+            [],
+        )
+        .unwrap();
         conn.execute(
             "INSERT INTO depot(id, ref_no, year, received_at, party1, party2, type_acte_id, declared_value, state, created_at, is_approved) \
              VALUES(?1, ?1, 2026, '2026-03-01', 'أحمد', 'محمد', 1, 500000, ?2, '2026-03-01T00:00:00Z', ?3)",
@@ -276,7 +319,11 @@ mod tests {
         // Unapproved → refused.
         assert!(index_acte(&conn, 1, &opts("2026-03-04")).is_err());
 
-        conn.execute("UPDATE depot SET is_approved = 1, state = 'APPROVED' WHERE id = 1", []).unwrap();
+        conn.execute(
+            "UPDATE depot SET is_approved = 1, state = 'APPROVED' WHERE id = 1",
+            [],
+        )
+        .unwrap();
         let acte = index_acte(&conn, 1, &opts("2026-03-04")).unwrap();
         assert_eq!(acte.num, 1);
         assert_eq!(acte.year, 2026);
@@ -338,7 +385,10 @@ mod tests {
         // Turn the office duplicate policy on: bis variant is assigned.
         misc::save_office(
             &conn,
-            &misc::OfficeRow { allow_duplicate: 1, ..misc::get_office(&conn).unwrap() },
+            &misc::OfficeRow {
+                allow_duplicate: 1,
+                ..misc::get_office(&conn).unwrap()
+            },
         )
         .unwrap();
         let a2 = index_acte(&conn, 2, &dup).unwrap();
@@ -347,7 +397,11 @@ mod tests {
         assert_ne!(a2.repertoire, a1.repertoire);
 
         let report = verify_numbering_chain(&conn).unwrap();
-        assert!(report.ok, "bis chain must still verify: {:?}", report.breaks);
+        assert!(
+            report.ok,
+            "bis chain must still verify: {:?}",
+            report.breaks
+        );
     }
 
     #[test]
@@ -371,22 +425,47 @@ mod tests {
             )
             .unwrap();
         misc::setting_set(&conn2, "docs.enforce_type.1", "1").unwrap();
-        let err = index_acte(&conn2, 1, &opts("2026-03-04")).unwrap_err().to_string();
+        let err = index_acte(&conn2, 1, &opts("2026-03-04"))
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("لا يمكن الفهرسة"), "unexpected error: {err}");
-        assert!(err.contains("الهوية"), "error must name the missing doc: {err}");
+        assert!(
+            err.contains("الهوية"),
+            "error must name the missing doc: {err}"
+        );
     }
 
     #[test]
     fn signing_date_supplies_act_date() {
         let conn = open_memory().unwrap();
         seed_depot(&conn, 1, true, "APPROVED");
-        depots::replace_signing_dates(&conn, 1, &[
-            depots::SigningDateInput { seq: None, signed_at: "2025-01-10".into(), party_label: "البائع".into(), note: String::new(), is_designated: false },
-            depots::SigningDateInput { seq: None, signed_at: "2026-02-02".into(), party_label: "المشتري".into(), note: String::new(), is_designated: true },
-        ])
+        depots::replace_signing_dates(
+            &conn,
+            1,
+            &[
+                depots::SigningDateInput {
+                    seq: None,
+                    signed_at: "2025-01-10".into(),
+                    party_label: "البائع".into(),
+                    note: String::new(),
+                    is_designated: false,
+                },
+                depots::SigningDateInput {
+                    seq: None,
+                    signed_at: "2026-02-02".into(),
+                    party_label: "المشتري".into(),
+                    note: String::new(),
+                    is_designated: true,
+                },
+            ],
+        )
         .unwrap();
         // Rule "designated" via depot override → 2026-02-02.
-        conn.execute("UPDATE depot SET signing_date_rule = 'designated' WHERE id = 1", []).unwrap();
+        conn.execute(
+            "UPDATE depot SET signing_date_rule = 'designated' WHERE id = 1",
+            [],
+        )
+        .unwrap();
         let mut o = opts("");
         o.act_date = None;
         let acte = index_acte(&conn, 1, &o).unwrap();

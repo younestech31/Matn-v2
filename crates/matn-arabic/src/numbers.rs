@@ -1,7 +1,10 @@
 //! Cardinals and amounts in Arabic words — port of `letters.py`
 //! (`number_to_words`, `_under_1000`, `_currency_part`, `amount_to_words`).
 
-use crate::{err, format_amount_cents, group_thousands, parse_amount_cents, strip_last_chars, Result, MAX_NUMBER};
+use crate::{
+    err, format_amount_cents, group_thousands, parse_amount_cents, strip_last_chars, Result,
+    MAX_NUMBER,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GrammaticalCase {
@@ -22,7 +25,18 @@ impl GrammaticalCase {
     }
 }
 
-const ONES: [&str; 10] = ["صفر", "واحد", "اثنان", "ثلاثة", "أربعة", "خمسة", "ستة", "سبعة", "ثمانية", "تسعة"];
+const ONES: [&str; 10] = [
+    "صفر",
+    "واحد",
+    "اثنان",
+    "ثلاثة",
+    "أربعة",
+    "خمسة",
+    "ستة",
+    "سبعة",
+    "ثمانية",
+    "تسعة",
+];
 
 fn teen(n: i64) -> &'static str {
     match n {
@@ -138,7 +152,11 @@ pub fn number_to_words(n: i64, case: GrammaticalCase, with_numbers: bool) -> Res
             if count == 1 {
                 chunks.push(singular.to_string());
             } else if count == 2 {
-                chunks.push(if case.is_gen() { dual_genitive(dual) } else { dual.to_string() });
+                chunks.push(if case.is_gen() {
+                    dual_genitive(dual)
+                } else {
+                    dual.to_string()
+                });
             } else if count > 0 {
                 let noun = if count <= 10 { plural } else { singular };
                 chunks.push(format!("{} {}", under_1000(count, case), noun));
@@ -160,11 +178,25 @@ pub fn number_to_words(n: i64, case: GrammaticalCase, with_numbers: bool) -> Res
     Ok(text)
 }
 
-pub(crate) fn currency_part_pub(n: i64, singular: &str, dual: &str, plural: &str, case: GrammaticalCase, dual_gen: Option<&str>) -> Result<String> {
+pub(crate) fn currency_part_pub(
+    n: i64,
+    singular: &str,
+    dual: &str,
+    plural: &str,
+    case: GrammaticalCase,
+    dual_gen: Option<&str>,
+) -> Result<String> {
     currency_part(n, singular, dual, plural, case, dual_gen)
 }
 
-fn currency_part(n: i64, singular: &str, dual: &str, plural: &str, case: GrammaticalCase, dual_gen: Option<&str>) -> Result<String> {
+fn currency_part(
+    n: i64,
+    singular: &str,
+    dual: &str,
+    plural: &str,
+    case: GrammaticalCase,
+    dual_gen: Option<&str>,
+) -> Result<String> {
     if n == 1 {
         return Ok(format!("{singular} واحد"));
     }
@@ -175,18 +207,34 @@ fn currency_part(n: i64, singular: &str, dual: &str, plural: &str, case: Grammat
             dual.to_string()
         });
     }
-    let noun = if (3..=10).contains(&n) { plural } else { singular };
+    let noun = if (3..=10).contains(&n) {
+        plural
+    } else {
+        singular
+    };
     Ok(format!("{} {}", number_to_words(n, case, false)?, noun))
 }
 
 /// Full amount control (currency / digits / grammatical case).
-pub fn amount_to_words_full(value: &str, currency: &str, with_numbers: bool, case: GrammaticalCase) -> Result<String> {
+pub fn amount_to_words_full(
+    value: &str,
+    currency: &str,
+    with_numbers: bool,
+    case: GrammaticalCase,
+) -> Result<String> {
     let cents = parse_amount_cents(value)?;
     let dinars = (cents / 100) as i64;
     let cent_part = (cents % 100) as i64;
 
     let main = if currency == "دينار جزائري" {
-        currency_part(dinars, "دينار جزائري", "ديناران جزائريان", "دنانير جزائرية", case, Some("دينارين جزائريين"))?
+        currency_part(
+            dinars,
+            "دينار جزائري",
+            "ديناران جزائريان",
+            "دنانير جزائرية",
+            case,
+            Some("دينارين جزائريين"),
+        )?
     } else {
         format!("{} {}", number_to_words(dinars, case, false)?, currency)
     };
@@ -196,11 +244,22 @@ pub fn amount_to_words_full(value: &str, currency: &str, with_numbers: bool, cas
         parts.push(main);
     }
     if cent_part > 0 {
-        parts.push(currency_part(cent_part, "سنتيم", "سنتيمان", "سنتيمات", case, Some("سنتيمين"))?);
+        parts.push(currency_part(
+            cent_part,
+            "سنتيم",
+            "سنتيمان",
+            "سنتيمات",
+            case,
+            Some("سنتيمين"),
+        )?);
     }
     let mut text = parts.join(" و");
     if with_numbers {
-        let label = if currency == "دينار جزائري" { "دج" } else { currency };
+        let label = if currency == "دينار جزائري" {
+            "دج"
+        } else {
+            currency
+        };
         text.push_str(&format!(" ({} {})", format_amount_cents(cents), label));
     }
     Ok(text)
@@ -218,12 +277,28 @@ mod tests {
 
     #[test]
     fn golden_numbers_and_genitive() {
-        assert_eq!(number_to_words(0, GrammaticalCase::Nom, false).unwrap(), "صفر");
-        assert_eq!(number_to_words(7, GrammaticalCase::Nom, false).unwrap(), "سبعة");
-        assert!(number_to_words(2026, GrammaticalCase::Nom, false).unwrap().starts_with("ألفان"));
-        assert!(number_to_words(2_000_000, GrammaticalCase::Nom, false).unwrap().contains("مليون"));
-        assert_eq!(number_to_words(30, GrammaticalCase::Gen, false).unwrap(), "ثلاثين");
-        assert_eq!(number_to_words(2212, GrammaticalCase::Gen, false).unwrap(), "ألفين ومائتين واثني عشر");
+        assert_eq!(
+            number_to_words(0, GrammaticalCase::Nom, false).unwrap(),
+            "صفر"
+        );
+        assert_eq!(
+            number_to_words(7, GrammaticalCase::Nom, false).unwrap(),
+            "سبعة"
+        );
+        assert!(number_to_words(2026, GrammaticalCase::Nom, false)
+            .unwrap()
+            .starts_with("ألفان"));
+        assert!(number_to_words(2_000_000, GrammaticalCase::Nom, false)
+            .unwrap()
+            .contains("مليون"));
+        assert_eq!(
+            number_to_words(30, GrammaticalCase::Gen, false).unwrap(),
+            "ثلاثين"
+        );
+        assert_eq!(
+            number_to_words(2212, GrammaticalCase::Gen, false).unwrap(),
+            "ألفين ومائتين واثني عشر"
+        );
         assert_eq!(
             number_to_words(125, GrammaticalCase::Nom, true).unwrap(),
             "مائة وخمسة وعشرون (125)"

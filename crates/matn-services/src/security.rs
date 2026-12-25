@@ -23,14 +23,22 @@
 //!   sets it true, which disables users/RBAC entirely.
 
 use matn_domain::lifecycle::Actor;
-use matn_storage::audit::{append as audit_append, entries as audit_entries_raw, verify_chain as audit_verify_chain, VaultState};
+use matn_storage::audit::{
+    append as audit_append, entries as audit_entries_raw, verify_chain as audit_verify_chain,
+    VaultState,
+};
 use matn_storage::classify::{NO_PII_TABLES, PII_COLUMNS};
-use matn_storage::crypto::{b64_decode, b64_encode, derive_key, is_sealed, random_bytes, scheme_name, Keyring};
+use matn_storage::crypto::{
+    b64_decode, b64_encode, derive_key, is_sealed, random_bytes, scheme_name, Keyring,
+};
 use matn_storage::error::{Result, StorageError};
 use matn_storage::json::JsonValue;
-use matn_storage::repos::misc::{get_office, save_office, setting_get, setting_set, user_by_username, user_create, OfficeRow, UserRow};
-use matn_storage::vault::Vault;
+use matn_storage::repos::misc::{
+    get_office, save_office, setting_get, setting_set, user_by_username, user_create, OfficeRow,
+    UserRow,
+};
 use matn_storage::utcnow;
+use matn_storage::vault::Vault;
 use rusqlite::{params, Connection};
 
 fn msg(text: impl Into<String>) -> StorageError {
@@ -76,8 +84,19 @@ fn identity_label(field: &str) -> &'static str {
 /// Fields `save_office_identity` accepts (reference `IDENTITY_LABELS`
 /// keys plus the lettering/number-pattern settings).
 const IDENTITY_FIELDS: [&str; 13] = [
-    "name_ar", "name_fr", "addr_ar", "addr_fr", "wilaya", "baladia", "tasjil_office", "tel", "fax",
-    "mail", "letters_ar", "letters_fr", "num_pattern",
+    "name_ar",
+    "name_fr",
+    "addr_ar",
+    "addr_fr",
+    "wilaya",
+    "baladia",
+    "tasjil_office",
+    "tel",
+    "fax",
+    "mail",
+    "letters_ar",
+    "letters_fr",
+    "num_pattern",
 ];
 
 fn s(text: &str) -> JsonValue {
@@ -123,7 +142,9 @@ fn audit(
     } else {
         detail.to_string()
     };
-    audit_append(conn, actor, action, entity, entity_id, &stored, req_ref, state)
+    audit_append(
+        conn, actor, action, entity, entity_id, &stored, req_ref, state,
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -232,7 +253,16 @@ pub fn unlock_encryption(
 ) -> Result<()> {
     match keyring.unlock(conn, passphrase) {
         Ok(_) => {
-            audit(conn, keyring, actor, "crypto.unlock", "system", "0", "ok", "REQ-SEC-06")?;
+            audit(
+                conn,
+                keyring,
+                actor,
+                "crypto.unlock",
+                "system",
+                "0",
+                "ok",
+                "REQ-SEC-06",
+            )?;
             Ok(())
         }
         Err(e) => {
@@ -272,7 +302,10 @@ pub fn rotate_passphrase(
     if new_passphrase.trim().chars().count() < 8 {
         return Err(msg("عبارة المرور الجديدة قصيرة: 8 محارف على الأقل"));
     }
-    if keyring.change_passphrase(conn, current, new_passphrase).is_err() {
+    if keyring
+        .change_passphrase(conn, current, new_passphrase)
+        .is_err()
+    {
         return Err(msg("عبارة المرور الحالية غير صحيحة"));
     }
     // Verify the new wrapping actually opens the vault.
@@ -372,7 +405,10 @@ fn guard_triggers(conn: &Connection, table: &str) -> Result<Vec<(String, String)
 
 fn drop_triggers(conn: &Connection, triggers: &[(String, String)]) -> Result<()> {
     for (name, _) in triggers {
-        conn.execute(&format!("DROP TRIGGER IF EXISTS \"{}\"", name.replace('"', "\"\"")), [])?;
+        conn.execute(
+            &format!("DROP TRIGGER IF EXISTS \"{}\"", name.replace('"', "\"\"")),
+            [],
+        )?;
     }
     Ok(())
 }
@@ -397,12 +433,20 @@ fn encrypt_table_values(
 ) -> Result<usize> {
     let present: Vec<&str> = {
         let existing = table_columns(conn, table)?;
-        columns.iter().copied().filter(|c| existing.iter().any(|e| e == c)).collect()
+        columns
+            .iter()
+            .copied()
+            .filter(|c| existing.iter().any(|e| e == c))
+            .collect()
     };
     if present.is_empty() {
         return Ok(0);
     }
-    let triggers = if guarded { guard_triggers(conn, table)? } else { Vec::new() };
+    let triggers = if guarded {
+        guard_triggers(conn, table)?
+    } else {
+        Vec::new()
+    };
     if guarded {
         drop_triggers(conn, &triggers)?;
         conn.execute("PRAGMA foreign_keys = OFF", [])?;
@@ -429,8 +473,7 @@ fn encrypt_table_values(
                 if let rusqlite::types::Value::Text(text) = value {
                     if !text.is_empty() && !is_sealed(text.as_bytes()) {
                         let column = present[idx];
-                        let encrypted =
-                            keyring.encrypt_text(text, &format!("{table}.{column}"))?;
+                        let encrypted = keyring.encrypt_text(text, &format!("{table}.{column}"))?;
                         conn.execute(
                             &format!("UPDATE {table} SET {column} = ?1 WHERE id = ?2"),
                             params![encrypted, id],
@@ -644,15 +687,31 @@ pub fn encryption_status(conn: &Connection, keyring: &Keyring, vault: &Vault) ->
     let inventory = vault.inventory()?;
     let pii = pii_inventory(conn)?;
     Ok(JsonValue::Object(vec![
-        ("configured".to_string(), JsonValue::Bool(keyring.configured(conn)?)),
+        (
+            "configured".to_string(),
+            JsonValue::Bool(keyring.configured(conn)?),
+        ),
         ("unlocked".to_string(), JsonValue::Bool(keyring.unlocked())),
         ("scheme".to_string(), s(scheme_name())),
-        ("vault_encrypted".to_string(), JsonValue::Bool(inventory.encrypted)),
+        (
+            "vault_encrypted".to_string(),
+            JsonValue::Bool(inventory.encrypted),
+        ),
         ("vault_files".to_string(), n(inventory.files as i64)),
-        ("vault_plaintext_files".to_string(), n(inventory.plaintext.len() as i64)),
+        (
+            "vault_plaintext_files".to_string(),
+            n(inventory.plaintext.len() as i64),
+        ),
         (
             "vault_plaintext_sample".to_string(),
-            str_arr(&inventory.plaintext.iter().take(10).cloned().collect::<Vec<_>>()),
+            str_arr(
+                &inventory
+                    .plaintext
+                    .iter()
+                    .take(10)
+                    .cloned()
+                    .collect::<Vec<_>>(),
+            ),
         ),
         ("pii_values".to_string(), n(pii.plaintext_values as i64)),
         ("pii_plaintext".to_string(), str_arr(&pii.locations)),
@@ -723,9 +782,9 @@ pub fn identity_status(conn: &Connection) -> Result<JsonValue> {
 
 fn phone_like(value: &str) -> bool {
     value.chars().count() >= 4
-        && value
-            .chars()
-            .all(|c| c.is_ascii_digit() || matches!(c, '+' | '(' | ')' | '-' | '.' ) || c.is_whitespace())
+        && value.chars().all(|c| {
+            c.is_ascii_digit() || matches!(c, '+' | '(' | ')' | '-' | '.') || c.is_whitespace()
+        })
 }
 
 /// Save office identity: merge known fields, validate the merged
@@ -757,19 +816,29 @@ pub fn save_office_identity(
     }
     let mail = merged.mail.trim();
     if !mail.is_empty()
-        && !(mail.contains('@') && !mail.starts_with('@') && !mail.ends_with('@') && !mail.contains(' '))
+        && !(mail.contains('@')
+            && !mail.starts_with('@')
+            && !mail.ends_with('@')
+            && !mail.contains(' '))
     {
         return Err(msg("البريد الإلكتروني غير صالح (يجب أن يحتوي @ بلا فراغ)"));
     }
     for field in ["tel", "fax"] {
         let value = office_field(&merged, field);
         if !value.trim().is_empty() && !phone_like(value.trim()) {
-            return Err(msg(format!("{} غير صالح: أرقام ورموز فقط", identity_label(field))));
+            return Err(msg(format!(
+                "{} غير صالح: أرقام ورموز فقط",
+                identity_label(field)
+            )));
         }
     }
     save_office(conn, &merged)?;
     cleaned.sort();
-    let fields_csv = if cleaned.is_empty() { "none".to_string() } else { cleaned.join(",") };
+    let fields_csv = if cleaned.is_empty() {
+        "none".to_string()
+    } else {
+        cleaned.join(",")
+    };
     audit(
         conn,
         keyring,
@@ -872,7 +941,11 @@ pub fn create_user(
         &UserRow {
             id: 0,
             username: username.to_string(),
-            display_name: if display_name.is_empty() { username.to_string() } else { display_name.to_string() },
+            display_name: if display_name.is_empty() {
+                username.to_string()
+            } else {
+                display_name.to_string()
+            },
             password_hash: hash_password(password),
             role: role.to_string(),
             enabled: 1,
@@ -919,7 +992,11 @@ pub fn login(
         );
         return Err(msg("كلمة المرور غير صحيحة"));
     }
-    let actor = Actor { username: username.to_string(), role: row.role.clone(), users_enabled: true };
+    let actor = Actor {
+        username: username.to_string(),
+        role: row.role.clone(),
+        users_enabled: true,
+    };
     audit(
         conn,
         keyring,
@@ -982,56 +1059,50 @@ fn chain_json(chain: &matn_domain::chain::ChainVerification) -> JsonValue {
         ("chained".to_string(), n(chain.chained as i64)),
         (
             "breaks".to_string(),
-            arr(
-                chain
-                    .breaks
-                    .iter()
-                    .map(|b| {
-                        JsonValue::Object(vec![
-                            ("kind".to_string(), s(&b.kind)),
-                            ("acte_id".to_string(), n(b.acte_id)),
-                            ("detail".to_string(), s(&b.detail)),
-                        ])
-                    })
-                    .collect(),
-            ),
+            arr(chain
+                .breaks
+                .iter()
+                .map(|b| {
+                    JsonValue::Object(vec![
+                        ("kind".to_string(), s(&b.kind)),
+                        ("acte_id".to_string(), n(b.acte_id)),
+                        ("detail".to_string(), s(&b.detail)),
+                    ])
+                })
+                .collect()),
         ),
         (
             "gaps".to_string(),
-            arr(
-                chain
-                    .gaps
-                    .iter()
-                    .map(|g| {
-                        JsonValue::Object(vec![
-                            ("year".to_string(), n(g.year)),
-                            (
-                                "missing".to_string(),
-                                arr(g.missing.iter().map(|m| n(*m)).collect()),
-                            ),
-                        ])
-                    })
-                    .collect(),
-            ),
+            arr(chain
+                .gaps
+                .iter()
+                .map(|g| {
+                    JsonValue::Object(vec![
+                        ("year".to_string(), n(g.year)),
+                        (
+                            "missing".to_string(),
+                            arr(g.missing.iter().map(|m| n(*m)).collect()),
+                        ),
+                    ])
+                })
+                .collect()),
         ),
         (
             "heads".to_string(),
-            arr(
-                chain
-                    .heads
-                    .iter()
-                    .map(|h| {
-                        JsonValue::Object(vec![
-                            ("year".to_string(), n(h.year)),
-                            ("expected_acts".to_string(), n(h.expected_acts)),
-                            ("actual_acts".to_string(), n(h.actual_acts)),
-                            ("expected_last_seq".to_string(), n(h.expected_last_seq)),
-                            ("actual_last_seq".to_string(), n(h.actual_last_seq)),
-                            ("head_hash_ok".to_string(), JsonValue::Bool(h.head_hash_ok)),
-                        ])
-                    })
-                    .collect(),
-            ),
+            arr(chain
+                .heads
+                .iter()
+                .map(|h| {
+                    JsonValue::Object(vec![
+                        ("year".to_string(), n(h.year)),
+                        ("expected_acts".to_string(), n(h.expected_acts)),
+                        ("actual_acts".to_string(), n(h.actual_acts)),
+                        ("expected_last_seq".to_string(), n(h.expected_last_seq)),
+                        ("actual_last_seq".to_string(), n(h.actual_last_seq)),
+                        ("head_hash_ok".to_string(), JsonValue::Bool(h.head_hash_ok)),
+                    ])
+                })
+                .collect()),
         ),
     ])
 }
@@ -1085,7 +1156,11 @@ pub fn export_audit(
         payload.push(("acte".to_string(), first_or_null(&acte_row)));
         payload.push((
             "attestations".to_string(),
-            rows_json(conn, "SELECT * FROM attestation WHERE depot_id = ?1", depot_id),
+            rows_json(
+                conn,
+                "SELECT * FROM attestation WHERE depot_id = ?1",
+                depot_id,
+            ),
         ));
         payload.push((
             "revisions".to_string(),
@@ -1096,10 +1171,11 @@ pub fn export_audit(
                 depot_id,
             ),
         ));
-        let history: Vec<JsonValue> = matn_storage::audit::for_entity(conn, "depot", &depot_id.to_string())?
-            .iter()
-            .map(audit_entry_json)
-            .collect();
+        let history: Vec<JsonValue> =
+            matn_storage::audit::for_entity(conn, "depot", &depot_id.to_string())?
+                .iter()
+                .map(audit_entry_json)
+                .collect();
         payload.push(("history".to_string(), arr(history)));
     }
     let payload_obj = JsonValue::Object(payload);
@@ -1137,7 +1213,11 @@ pub fn export_audit(
         "audit.export",
         "system",
         "0",
-        &format!("file={} sha256={}", file_name, &digest[..16.min(digest.len())]),
+        &format!(
+            "file={} sha256={}",
+            file_name,
+            &digest[..16.min(digest.len())]
+        ),
         "REQ-AUD-01",
     )?;
     Ok(JsonValue::Object(vec![
@@ -1161,7 +1241,10 @@ pub fn limits_summary() -> JsonValue {
                 ("key".to_string(), s(row.key)),
                 ("title".to_string(), s(row.title)),
                 ("status".to_string(), s(row.status)),
-                ("status_label".to_string(), s(limits::status_label(row.status))),
+                (
+                    "status_label".to_string(),
+                    s(limits::status_label(row.status)),
+                ),
                 ("today".to_string(), s(row.today)),
                 ("remains".to_string(), s(row.remains)),
             ])
@@ -1287,14 +1370,15 @@ pub fn health_check(
 ) -> Result<JsonValue> {
     let mut report: Vec<(String, JsonValue)> = Vec::new();
     let mut checks: Vec<JsonValue> = Vec::new();
-    let mut note = |checks: &mut Vec<JsonValue>, name: &str, label: &str, ok: bool, detail: &str| {
-        checks.push(JsonValue::Object(vec![
-            ("name".to_string(), s(name)),
-            ("label".to_string(), s(label)),
-            ("status".to_string(), s(if ok { "ok" } else { "error" })),
-            ("detail".to_string(), s(detail)),
-        ]));
-    };
+    let mut note =
+        |checks: &mut Vec<JsonValue>, name: &str, label: &str, ok: bool, detail: &str| {
+            checks.push(JsonValue::Object(vec![
+                ("name".to_string(), s(name)),
+                ("label".to_string(), s(label)),
+                ("status".to_string(), s(if ok { "ok" } else { "error" })),
+                ("detail".to_string(), s(detail)),
+            ]));
+        };
 
     let (audit_ok, audit_msg2) = audit_verify_chain(conn)?;
     report.push((
@@ -1304,7 +1388,13 @@ pub fn health_check(
             ("detail".to_string(), s(&audit_msg2)),
         ]),
     ));
-    note(&mut checks, "audit_chain", "سلسلة التدقيق", audit_ok, &audit_msg2);
+    note(
+        &mut checks,
+        "audit_chain",
+        "سلسلة التدقيق",
+        audit_ok,
+        &audit_msg2,
+    );
 
     let chain = crate::numbering::verify_numbering_chain(conn)?;
     let chain_ok = chain.ok;
@@ -1330,7 +1420,11 @@ pub fn health_check(
     let identity = identity_status(conn)?;
     let identity_complete = identity.get("complete") == Some(&JsonValue::Bool(true));
     let identity_detail = {
-        let missing = identity.get("missing").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+        let missing = identity
+            .get("missing")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
         if !missing.is_empty() {
             let labels: Vec<String> = missing
                 .iter()
@@ -1338,11 +1432,21 @@ pub fn health_check(
                 .collect();
             format!("ناقص: {}", labels.join("، "))
         } else {
-            identity.get("name_ar").and_then(|v| v.as_str()).unwrap_or("").to_string()
+            identity
+                .get("name_ar")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string()
         }
     };
     report.push(("identity".to_string(), identity));
-    note(&mut checks, "identity", "هوية المكتب", identity_complete, &identity_detail);
+    note(
+        &mut checks,
+        "identity",
+        "هوية المكتب",
+        identity_complete,
+        &identity_detail,
+    );
 
     let mut archives: Vec<JsonValue> = Vec::new();
     for folder in archive_folders(vault)? {
@@ -1356,18 +1460,16 @@ pub fn health_check(
                     ("manifest_sha256".to_string(), s(&outcome.manifest_sha256)),
                     (
                         "bad".to_string(),
-                        arr(
-                            outcome
-                                .bad
-                                .iter()
-                                .map(|b| {
-                                    JsonValue::Object(vec![
-                                        ("file".to_string(), s(&b.file)),
-                                        ("reason".to_string(), s(&b.reason)),
-                                    ])
-                                })
-                                .collect(),
-                        ),
+                        arr(outcome
+                            .bad
+                            .iter()
+                            .map(|b| {
+                                JsonValue::Object(vec![
+                                    ("file".to_string(), s(&b.file)),
+                                    ("reason".to_string(), s(&b.reason)),
+                                ])
+                            })
+                            .collect()),
                     ),
                 ];
                 if let Some(reason) = &outcome.reason {
@@ -1396,7 +1498,13 @@ pub fn health_check(
         format!("{bad} حزمة مخالفة")
     };
     report.push(("archives".to_string(), arr(archives)));
-    note(&mut checks, "archives", "حزم الأرشيف", archives_ok, &archives_detail);
+    note(
+        &mut checks,
+        "archives",
+        "حزم الأرشيف",
+        archives_ok,
+        &archives_detail,
+    );
 
     let status = encryption_status(conn, keyring, vault)?;
     let configured = status.get("configured") == Some(&JsonValue::Bool(true));
@@ -1444,21 +1552,36 @@ pub fn health_check(
             parts.push(format!(
                 "{} قيمة شخصية صريحة في القاعدة: {}",
                 int_of("pii_values"),
-                str_list("pii_plaintext").iter().take(5).cloned().collect::<Vec<_>>().join(", ")
+                str_list("pii_plaintext")
+                    .iter()
+                    .take(5)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ));
         }
         let unscanned = str_list("pii_unscanned");
         if !unscanned.is_empty() {
             parts.push(format!(
                 "ما لم يُفحص: {}",
-                unscanned.iter().take(5).cloned().collect::<Vec<_>>().join(", ")
+                unscanned
+                    .iter()
+                    .take(5)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ));
         }
         let unclassified = str_list("pii_unclassified");
         if !unclassified.is_empty() {
             parts.push(format!(
                 "جداول غير مصنَّفة: {}",
-                unclassified.iter().take(5).cloned().collect::<Vec<_>>().join(", ")
+                unclassified
+                    .iter()
+                    .take(5)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ));
         }
         (false, parts.join(" | "))
@@ -1469,7 +1592,10 @@ pub fn health_check(
     report.push(("encryption_verdict".to_string(), s(&verdict)));
     note(&mut checks, "encryption", "التشفير", enc_ok, &verdict);
 
-    report.push(("roles_enabled".to_string(), JsonValue::Bool(users_enabled(conn)?)));
+    report.push((
+        "roles_enabled".to_string(),
+        JsonValue::Bool(users_enabled(conn)?),
+    ));
     let all_ok = checks
         .iter()
         .all(|c| c.get("status") == Some(&JsonValue::String("ok".to_string())));
@@ -1496,7 +1622,10 @@ mod tests {
         assert!(verify_password("correct horse battery", &stored));
         assert!(!verify_password("wrong", &stored));
         assert!(!verify_password("correct horse battery", "garbage"));
-        assert!(!verify_password("correct horse battery", "pbkdf2_sha256$abc$x$y"));
+        assert!(!verify_password(
+            "correct horse battery",
+            "pbkdf2_sha256$abc$x$y"
+        ));
     }
 
     #[test]
@@ -1517,7 +1646,9 @@ mod tests {
         let conn = matn_storage::open_memory().unwrap();
         let root = tempdir("setup");
         let vault = Vault::plain(&root).unwrap();
-        vault.put("docs/ab/cdef.docs", b"secret-bytes", None).unwrap();
+        vault
+            .put("docs/ab/cdef.docs", b"secret-bytes", None)
+            .unwrap();
         // One plaintext PII value to migrate.
         user_create(
             &conn,
@@ -1536,11 +1667,19 @@ mod tests {
         assert_eq!(before.plaintext_values, 1, "display_name starts plaintext");
 
         let mut keyring = Keyring::new();
-        let outcome = setup_encryption(&conn, &mut keyring, &vault, "pass-phrase-1", "local").unwrap();
+        let outcome =
+            setup_encryption(&conn, &mut keyring, &vault, "pass-phrase-1", "local").unwrap();
         assert_eq!(outcome.get("migrated_files"), Some(&JsonValue::Number(1.0)));
-        assert!(vault.inventory().unwrap().plaintext.is_empty(), "vault files sealed");
+        assert!(
+            vault.inventory().unwrap().plaintext.is_empty(),
+            "vault files sealed"
+        );
         let after = pii_inventory(&conn).unwrap();
-        assert_eq!(after.plaintext_values, 0, "PII sealed after setup: {:?}", after.locations);
+        assert_eq!(
+            after.plaintext_values, 0,
+            "PII sealed after setup: {:?}",
+            after.locations
+        );
         assert!(after.ok);
 
         // Audit chain still verifies over the resealed rows.
@@ -1555,7 +1694,14 @@ mod tests {
         assert!(!locked(&conn, &keyring).unwrap());
 
         // Rotation keeps the same DEK: data still readable.
-        rotate_passphrase(&conn, &mut keyring, "pass-phrase-1", "pass-phrase-2", "local").unwrap();
+        rotate_passphrase(
+            &conn,
+            &mut keyring,
+            "pass-phrase-1",
+            "pass-phrase-2",
+            "local",
+        )
+        .unwrap();
         keyring.lock();
         unlock_encryption(&conn, &mut keyring, "pass-phrase-2", "local").unwrap();
         assert_eq!(pii_inventory(&conn).unwrap().plaintext_values, 0);
@@ -1581,7 +1727,11 @@ mod tests {
         assert!(!can(&actor, "approve"));
         assert!(login(&conn, &keyring, "sara", "bad").is_err());
         logout(&conn, &keyring, Some(&actor)).unwrap();
-        let editor = Actor { username: "sara".into(), role: "editor".into(), users_enabled: true };
+        let editor = Actor {
+            username: "sara".into(),
+            role: "editor".into(),
+            users_enabled: true,
+        };
         assert!(require_permission(&conn, &keyring, &editor, "approve").is_err());
     }
 

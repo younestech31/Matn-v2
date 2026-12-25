@@ -10,8 +10,22 @@ use matn_arabic::DecimalParts;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const INDEX_CRITICAL_TOKENS: [&str; 3] = ["num_acte", "repertoire", "pages_acte"];
-pub const SIGNING_DATE_TOKENS: [&str; 5] = ["date_acte", "anne2lettre_acte", "jourmois2lettre_acte", "date2lettre_acte", "date2lettre_acte_only"];
-pub const ALWAYS_CRITICAL_TOKENS: [&str; 7] = ["type_acte", "office_name", "office_addr", "act_value", "total", "totalLettre", "numtolettre"];
+pub const SIGNING_DATE_TOKENS: [&str; 5] = [
+    "date_acte",
+    "anne2lettre_acte",
+    "jourmois2lettre_acte",
+    "date2lettre_acte",
+    "date2lettre_acte_only",
+];
+pub const ALWAYS_CRITICAL_TOKENS: [&str; 7] = [
+    "type_acte",
+    "office_name",
+    "office_addr",
+    "act_value",
+    "total",
+    "totalLettre",
+    "numtolettre",
+];
 
 // ---------------------------------------------------------------------------
 // Issues
@@ -42,16 +56,36 @@ pub struct Issue {
 
 impl Issue {
     pub fn error(code: &str, message: &str) -> Self {
-        Self { code: code.into(), message: message.into(), severity: Severity::Error, items: Vec::new() }
+        Self {
+            code: code.into(),
+            message: message.into(),
+            severity: Severity::Error,
+            items: Vec::new(),
+        }
     }
     pub fn error_items(code: &str, message: &str, items: Vec<String>) -> Self {
-        Self { code: code.into(), message: message.into(), severity: Severity::Error, items }
+        Self {
+            code: code.into(),
+            message: message.into(),
+            severity: Severity::Error,
+            items,
+        }
     }
     pub fn warning(code: &str, message: &str) -> Self {
-        Self { code: code.into(), message: message.into(), severity: Severity::Warning, items: Vec::new() }
+        Self {
+            code: code.into(),
+            message: message.into(),
+            severity: Severity::Warning,
+            items: Vec::new(),
+        }
     }
     pub fn warning_items(code: &str, message: &str, items: Vec<String>) -> Self {
-        Self { code: code.into(), message: message.into(), severity: Severity::Warning, items }
+        Self {
+            code: code.into(),
+            message: message.into(),
+            severity: Severity::Warning,
+            items,
+        }
     }
 }
 
@@ -68,10 +102,16 @@ impl ValidationResult {
         self.issues.push(issue);
     }
     pub fn errors(&self) -> Vec<&Issue> {
-        self.issues.iter().filter(|i| i.severity == Severity::Error).collect()
+        self.issues
+            .iter()
+            .filter(|i| i.severity == Severity::Error)
+            .collect()
     }
     pub fn warnings(&self) -> Vec<&Issue> {
-        self.issues.iter().filter(|i| i.severity == Severity::Warning).collect()
+        self.issues
+            .iter()
+            .filter(|i| i.severity == Severity::Warning)
+            .collect()
     }
     pub fn ok(&self) -> bool {
         self.errors().is_empty()
@@ -100,7 +140,12 @@ pub fn assert_exportable(result: &ValidationResult) -> Result<(), String> {
     if result.ok() {
         Ok(())
     } else {
-        Err(result.errors().iter().map(|i| format_issue(i)).collect::<Vec<_>>().join("; "))
+        Err(result
+            .errors()
+            .iter()
+            .map(|i| format_issue(i))
+            .collect::<Vec<_>>()
+            .join("; "))
     }
 }
 
@@ -113,7 +158,11 @@ pub fn validate_draft(markdown: &str, values: &BTreeMap<String, String>) -> Vali
     }
     let left = matn_authoring::unresolved_in(markdown, values);
     if !left.is_empty() {
-        res.push(Issue::error_items("UNFILLED_VARIABLE", &format!("{} متغيرًا غير معبّأ", left.len()), left));
+        res.push(Issue::error_items(
+            "UNFILLED_VARIABLE",
+            &format!("{} متغيرًا غير معبّأ", left.len()),
+            left,
+        ));
     }
     for w in &doc.warnings {
         let code = w.split(':').next().unwrap_or("").to_string();
@@ -147,10 +196,16 @@ pub struct RenderReport {
 
 impl RenderReport {
     pub fn errors(&self) -> Vec<&Diagnostic> {
-        self.diagnostics.iter().filter(|d| d.severity == Severity::Error).collect()
+        self.diagnostics
+            .iter()
+            .filter(|d| d.severity == Severity::Error)
+            .collect()
     }
     pub fn warnings(&self) -> Vec<&Diagnostic> {
-        self.diagnostics.iter().filter(|d| d.severity == Severity::Warning).collect()
+        self.diagnostics
+            .iter()
+            .filter(|d| d.severity == Severity::Warning)
+            .collect()
     }
     pub fn ok(&self) -> bool {
         self.errors().is_empty() && self.unresolved.is_empty() && self.empty.is_empty()
@@ -189,13 +244,21 @@ pub struct RenderGateOptions {
 
 impl Default for RenderGateOptions {
     fn default() -> Self {
-        Self { require_index: true, require_signing_date: true, check_static_page_labels: true }
+        Self {
+            require_index: true,
+            require_signing_date: true,
+            check_static_page_labels: true,
+        }
     }
 }
 
 /// Mandatory post-render VAL-01 gate. Always inspect the rendered text
 /// itself when supplied — even if `report.unresolved` looks empty.
-pub fn validate_render(report: &RenderReport, rendered: Option<&RenderedScan>, opts: &RenderGateOptions) -> ValidationResult {
+pub fn validate_render(
+    report: &RenderReport,
+    rendered: Option<&RenderedScan>,
+    opts: &RenderGateOptions,
+) -> ValidationResult {
     let mut res = ValidationResult::new();
     let mut critical_set: BTreeSet<&str> = ALWAYS_CRITICAL_TOKENS.iter().copied().collect();
     if opts.require_index {
@@ -206,18 +269,50 @@ pub fn validate_render(report: &RenderReport, rendered: Option<&RenderedScan>, o
     }
 
     if !report.unresolved.is_empty() {
-        let items: Vec<String> = report.unresolved.iter().cloned().collect::<BTreeSet<_>>().into_iter().collect();
-        res.push(Issue::error_items("UNRESOLVED_TOKEN", "رموز لم تُحلّ في الوثيقة", items));
+        let items: Vec<String> = report
+            .unresolved
+            .iter()
+            .cloned()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        res.push(Issue::error_items(
+            "UNRESOLVED_TOKEN",
+            "رموز لم تُحلّ في الوثيقة",
+            items,
+        ));
     }
     if !report.empty.is_empty() {
-        let uniq: Vec<String> = report.empty.iter().cloned().collect::<BTreeSet<_>>().into_iter().collect();
-        let critical: Vec<String> = uniq.iter().filter(|n| critical_set.contains(n.as_str())).cloned().collect();
-        let others: Vec<String> = uniq.iter().filter(|n| !critical_set.contains(n.as_str())).cloned().collect();
+        let uniq: Vec<String> = report
+            .empty
+            .iter()
+            .cloned()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let critical: Vec<String> = uniq
+            .iter()
+            .filter(|n| critical_set.contains(n.as_str()))
+            .cloned()
+            .collect();
+        let others: Vec<String> = uniq
+            .iter()
+            .filter(|n| !critical_set.contains(n.as_str()))
+            .cloned()
+            .collect();
         if !critical.is_empty() {
-            res.push(Issue::error_items("EMPTY_CRITICAL", "قيم إلزامية فارغة في الوثيقة", critical));
+            res.push(Issue::error_items(
+                "EMPTY_CRITICAL",
+                "قيم إلزامية فارغة في الوثيقة",
+                critical,
+            ));
         }
         if !others.is_empty() {
-            res.push(Issue::warning_items("EMPTY_VALUE", "رموز فارغة مسموح بها قبل التسجيل أو الفهرسة", others));
+            res.push(Issue::warning_items(
+                "EMPTY_VALUE",
+                "رموز فارغة مسموح بها قبل التسجيل أو الفهرسة",
+                others,
+            ));
         }
     }
     for d in report.errors() {
@@ -244,14 +339,23 @@ pub fn validate_render(report: &RenderReport, rendered: Option<&RenderedScan>, o
                 allowed.extend(["[يُخصَّص عند الفهرسة]", "[قيد الفهرسة]", "[غير مفهرس بعد]"]);
             }
             if !opts.require_signing_date {
-                allowed.extend(["[تاريخ الإمضاء]", "[السنة عند الإمضاء]", "[اليوم والشهر عند الإمضاء]"]);
+                allowed.extend([
+                    "[تاريخ الإمضاء]",
+                    "[السنة عند الإمضاء]",
+                    "[اليوم والشهر عند الإمضاء]",
+                ]);
             }
             bracket_vars.retain(|tok| {
-                !allowed.contains(tok.as_str()) && !(!opts.require_index && tok.starts_with("[ملف رقم "))
+                !allowed.contains(tok.as_str())
+                    && !(!opts.require_index && tok.starts_with("[ملف رقم "))
             });
         }
         if !bracket_vars.is_empty() {
-            res.push(Issue::error_items("LEFTOVER_VARIABLE", "الوثيقة النهائية تحتوي متغيرات غير معبّأة", bracket_vars));
+            res.push(Issue::error_items(
+                "LEFTOVER_VARIABLE",
+                "الوثيقة النهائية تحتوي متغيرات غير معبّأة",
+                bracket_vars,
+            ));
         }
 
         let mut leaked: Vec<String> = Vec::new();
@@ -296,15 +400,27 @@ pub const VARIABLE_REASON_AR: &[(&str, &str)] = &[
     ("amount-range", "المبلغ يتجاوز الحد المدعوم للتفقيط"),
     ("amount-filter", "المبلغ غير صالح للتفقيط"),
     ("area-filter", "المساحة غير صالحة للتفقيط"),
-    ("date-filter", "التاريخ غير صالح للتفقيط — استعمل YYYY-MM-DD أو DD/MM/YYYY"),
+    (
+        "date-filter",
+        "التاريخ غير صالح للتفقيط — استعمل YYYY-MM-DD أو DD/MM/YYYY",
+    ),
     ("year-filter", "السنة غير صالحة للتفقيط"),
     ("number-filter", "العدد غير صالح للتفقيط"),
     ("negative-amount", "المبلغ لا يكون سالبًا"),
     ("not-positive", "يجب أن تكون القيمة أكبر من صفر"),
-    ("not-a-date", "تاريخ غير صالح — استعمل 2026-03-04 أو 04/03/2026"),
+    (
+        "not-a-date",
+        "تاريخ غير صالح — استعمل 2026-03-04 أو 04/03/2026",
+    ),
     ("not-in-registry", "الاسم غير مسجّل في سجل الأشخاص — أضِفه أولًا"),
-    ("not-in-nae-list", "النشاط غير مدرج في قائمة الأنشطة المعتمدة"),
-    ("no-draft", "لا توجد مسوّدة لهذا الملف — ابدأ التحرير من نموذج"),
+    (
+        "not-in-nae-list",
+        "النشاط غير مدرج في قائمة الأنشطة المعتمدة",
+    ),
+    (
+        "no-draft",
+        "لا توجد مسوّدة لهذا الملف — ابدأ التحرير من نموذج",
+    ),
     ("no-clauses", "المسوّدة لا تحتوي أي بند (#)"),
 ];
 
@@ -383,7 +499,9 @@ pub fn check_typed_value(vtype: &str, value: &str, ctx: &TypedContext) -> &'stat
     let number = matn_authoring::parse_number(value);
     match vtype {
         "amount" => {
-            let Some(parts) = number else { return "not-a-number" };
+            let Some(parts) = number else {
+                return "not-a-number";
+            };
             if is_negative(&parts) {
                 return "negative-amount";
             }
@@ -483,12 +601,19 @@ const FILTER_KINDS: &[(&str, &str)] = &[
 
 fn filter_kind(spec: &str) -> Option<&'static str> {
     let head = spec.split('=').next().unwrap_or("").trim();
-    FILTER_KINDS.iter().find(|(name, _)| *name == head).map(|(_, kind)| *kind)
+    FILTER_KINDS
+        .iter()
+        .find(|(name, _)| *name == head)
+        .map(|(_, kind)| *kind)
 }
 
 /// `draft_service.validate_variables`: typed checks for every stored
 /// variable row, then per-token filter application checks.
-pub fn validate_variables(markdown: &str, rows: &[VariableRow], ctx: &TypedContext) -> VariableValidation {
+pub fn validate_variables(
+    markdown: &str,
+    rows: &[VariableRow],
+    ctx: &TypedContext,
+) -> VariableValidation {
     let mut errors: Vec<VariableError> = Vec::new();
     for row in rows {
         let value = row.value.trim();
@@ -509,11 +634,17 @@ pub fn validate_variables(markdown: &str, rows: &[VariableRow], ctx: &TypedConte
 
     let scan = matn_tokens::scan_with(markdown, &[matn_tokens::Syntax::Bracket], true);
     for token in &scan.tokens {
-        let kinds: Vec<&str> = token.filters.iter().filter_map(|f| filter_kind(f)).collect();
+        let kinds: Vec<&str> = token
+            .filters
+            .iter()
+            .filter_map(|f| filter_kind(f))
+            .collect();
         if kinds.is_empty() {
             continue;
         }
-        let Some(row) = rows.iter().find(|r| r.name == token.name) else { continue };
+        let Some(row) = rows.iter().find(|r| r.name == token.name) else {
+            continue;
+        };
         if row.value.trim().is_empty() || errors.iter().any(|e| e.name == token.name) {
             continue;
         }
@@ -644,7 +775,13 @@ pub fn draft_readiness_core(
         "المسوّدة مكتملة — حمّل نسخة العمل للمراجعة قبل الاعتماد".to_string()
     };
 
-    Readiness { ok: blocking.is_empty(), approvable, blocking, warnings, headline }
+    Readiness {
+        ok: blocking.is_empty(),
+        approvable,
+        blocking,
+        warnings,
+        headline,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -680,12 +817,22 @@ pub fn readiness_checks_core(ctx: &ReadinessChecksCtx) -> Vec<ReadinessCheck> {
     if !ctx.unfilled_variables.is_empty() || !ctx.typed_errors.is_empty() {
         let mut parts: Vec<String> = Vec::new();
         if !ctx.unfilled_variables.is_empty() {
-            parts.push(format!("متغيرات غير معبّأة: {}", ctx.unfilled_variables.join("، ")));
+            parts.push(format!(
+                "متغيرات غير معبّأة: {}",
+                ctx.unfilled_variables.join("، ")
+            ));
         }
         if !ctx.typed_errors.is_empty() {
-            parts.push(format!("قيم لا تطابق نوعها: {}", ctx.typed_errors.join("، ")));
+            parts.push(format!(
+                "قيم لا تطابق نوعها: {}",
+                ctx.typed_errors.join("، ")
+            ));
         }
-        checked.push(ReadinessCheck { code: "variables".into(), status: "error".into(), message: parts.join("; ") });
+        checked.push(ReadinessCheck {
+            code: "variables".into(),
+            status: "error".into(),
+            message: parts.join("; "),
+        });
     } else {
         checked.push(ReadinessCheck {
             code: "variables".into(),
@@ -696,10 +843,16 @@ pub fn readiness_checks_core(ctx: &ReadinessChecksCtx) -> Vec<ReadinessCheck> {
 
     let mut render_parts: Vec<String> = Vec::new();
     if !ctx.render_unresolved.is_empty() {
-        render_parts.push(format!("رموز قالب غير محلولة: {}", ctx.render_unresolved.join("، ")));
+        render_parts.push(format!(
+            "رموز قالب غير محلولة: {}",
+            ctx.render_unresolved.join("، ")
+        ));
     }
     if !ctx.render_empty.is_empty() {
-        render_parts.push(format!("قيم فارغة في رموز إلزامية: {}", ctx.render_empty.join("، ")));
+        render_parts.push(format!(
+            "قيم فارغة في رموز إلزامية: {}",
+            ctx.render_empty.join("، ")
+        ));
     }
     if ctx.preamble_present {
         render_parts.push("نص قبل أول بند (#) — يُضاف في القالب".to_string());
@@ -707,7 +860,11 @@ pub fn readiness_checks_core(ctx: &ReadinessChecksCtx) -> Vec<ReadinessCheck> {
     let render_issue = render_parts.join("; ");
     checked.push(ReadinessCheck {
         code: "render".into(),
-        status: if render_issue.is_empty() { "ok".into() } else { "error".into() },
+        status: if render_issue.is_empty() {
+            "ok".into()
+        } else {
+            "error".into()
+        },
         message: if render_issue.is_empty() {
             "القالب يُصيَّر بلا رموز معلّقة".to_string()
         } else {
@@ -735,15 +892,25 @@ pub fn readiness_checks_core(ctx: &ReadinessChecksCtx) -> Vec<ReadinessCheck> {
 
     let mut documents: Vec<String> = Vec::new();
     if !ctx.missing_documents.is_empty() {
-        documents.push(format!("وثائق ناقصة (مطلوبة عند الفهرسة): {}", ctx.missing_documents.join("، ")));
+        documents.push(format!(
+            "وثائق ناقصة (مطلوبة عند الفهرسة): {}",
+            ctx.missing_documents.join("، ")
+        ));
     }
     if !ctx.bad_attachment_labels.is_empty() {
-        documents.push(format!("مرفقات غير سليمة: {}", ctx.bad_attachment_labels.join("، ")));
+        documents.push(format!(
+            "مرفقات غير سليمة: {}",
+            ctx.bad_attachment_labels.join("، ")
+        ));
     }
     let documents_msg = documents.join("; ");
     checked.push(ReadinessCheck {
         code: "documents".into(),
-        status: if documents_msg.is_empty() { "ok".into() } else { "warning".into() },
+        status: if documents_msg.is_empty() {
+            "ok".into()
+        } else {
+            "warning".into()
+        },
         message: if documents_msg.is_empty() {
             "كل الوثائق المطلوبة مرفقة ببصمة".to_string()
         } else {
@@ -817,7 +984,11 @@ pub fn approval_queue_core(facts: &[QueueDepotFacts]) -> (Vec<QueueRow>, usize) 
             received_at: f.received_at.clone(),
         });
     }
-    rows.sort_by(|a, b| a.received_at.cmp(&b.received_at).then_with(|| a.depot_id.cmp(&b.depot_id)));
+    rows.sort_by(|a, b| {
+        a.received_at
+            .cmp(&b.received_at)
+            .then_with(|| a.depot_id.cmp(&b.depot_id))
+    });
     let ready = rows.iter().filter(|r| r.approvable).count();
     (rows, ready)
 }
@@ -901,14 +1072,21 @@ pub fn working_copy_status_core(f: &WorkingCopyFacts) -> WorkingCopyStatusCore {
             "يوجد ملف في مسار نسخة العمل المتوقع دون سجل مقابل في قاعدة البيانات (ملف يتيم) — لن يُستبدل تلقائيًا؛ قارنه ثم اختر الاحتفاظ بنسخة خارجية والتحديث".to_string(),
         )
     } else if !downloaded {
-        ("not_created", "لم تُنشأ نسخة العمل للمراجعة بعد — أنشئ نسخة العمل أولًا".to_string())
+        (
+            "not_created",
+            "لم تُنشأ نسخة العمل للمراجعة بعد — أنشئ نسخة العمل أولًا".to_string(),
+        )
     } else if externally_modified {
         (
             "externally_modified",
-            "تم تعديل ملف نسخة العمل خارج برنامج مَتْن — لن يُستبدل تلقائيًا حفاظًا على تعديلاتك".to_string(),
+            "تم تعديل ملف نسخة العمل خارج برنامج مَتْن — لن يُستبدل تلقائيًا حفاظًا على تعديلاتك"
+                .to_string(),
         )
     } else if matches!(&f.record, Some(rec) if !rec.exists_on_disk) {
-        ("missing", "ملف نسخة العمل مفقود من المسار المحلي — أعد توليده".to_string())
+        (
+            "missing",
+            "ملف نسخة العمل مفقود من المسار المحلي — أعد توليده".to_string(),
+        )
     } else if stale {
         (
             "stale",
@@ -936,13 +1114,19 @@ mod tests {
     use super::*;
 
     fn ctx(persons: &[&str]) -> TypedContext {
-        TypedContext { person_full_names: persons.iter().map(|s| s.to_string()).collect(), nae_list: None }
+        TypedContext {
+            person_full_names: persons.iter().map(|s| s.to_string()).collect(),
+            nae_list: None,
+        }
     }
 
     #[test]
     fn draft_gate() {
         let md = "# حضر\nحضر [البائع] بمبلغ [الثمن]";
-        let res = validate_draft(md, &BTreeMap::from([("البائع".to_string(), "أحمد".to_string())]));
+        let res = validate_draft(
+            md,
+            &BTreeMap::from([("البائع".to_string(), "أحمد".to_string())]),
+        );
         assert!(!res.ok());
         assert_eq!(res.items_of("UNFILLED_VARIABLE"), vec!["الثمن"]);
         let empty = validate_draft("", &BTreeMap::new());
@@ -965,9 +1149,15 @@ mod tests {
         assert_eq!(check_typed_value("date_letters", "2026-03-04", &c), "");
         assert_eq!(check_typed_value("date_letters", "04/03/2026", &c), "");
         assert_eq!(check_typed_value("date_letters", "2026/03/04", &c), "");
-        assert_eq!(check_typed_value("date_letters", "2026-02-30", &c), "not-a-date");
+        assert_eq!(
+            check_typed_value("date_letters", "2026-02-30", &c),
+            "not-a-date"
+        );
         assert_eq!(check_typed_value("date_letters", "xxxx", &c), "not-a-date");
-        assert_eq!(check_typed_value("duration_months", "-1", &c), "not-a-number");
+        assert_eq!(
+            check_typed_value("duration_months", "-1", &c),
+            "not-a-number"
+        );
         assert_eq!(check_typed_value("duration_months", "6", &c), "");
         assert_eq!(check_typed_value("nae", "أي شيء", &c), "");
     }
@@ -985,7 +1175,11 @@ mod tests {
         assert!(assert_exportable(&res).is_err());
 
         // Pre-indexing: index tokens become warnings, placeholders allowed.
-        let opts = RenderGateOptions { require_index: false, require_signing_date: true, check_static_page_labels: true };
+        let opts = RenderGateOptions {
+            require_index: false,
+            require_signing_date: true,
+            check_static_page_labels: true,
+        };
         let scan = RenderedScan {
             dollar_tokens: vec![],
             bracket_vars: vec!["[قيد الفهرسة]".into(), "[ملف رقم 12]".into()],
@@ -997,8 +1191,15 @@ mod tests {
         assert_eq!(res2.items_of("EMPTY_VALUE"), vec!["num_acte", "delai"]);
 
         // Technical artifact leak is always an error.
-        let scan3 = RenderedScan { paragraph_texts: vec!["النص المستورد من ملف".into()], ..Default::default() };
-        let res3 = validate_render(&RenderReport::default(), Some(&scan3), &RenderGateOptions::default());
+        let scan3 = RenderedScan {
+            paragraph_texts: vec!["النص المستورد من ملف".into()],
+            ..Default::default()
+        };
+        let res3 = validate_render(
+            &RenderReport::default(),
+            Some(&scan3),
+            &RenderGateOptions::default(),
+        );
         assert!(!res3.ok());
         assert_eq!(res3.items_of("TECHNICAL_ARTIFACT"), vec!["النص المستورد"]);
     }
@@ -1007,9 +1208,21 @@ mod tests {
     fn variable_validation_rows_and_filters() {
         let c = ctx(&[]);
         let rows = vec![
-            VariableRow { name: "الثمن".into(), vtype: "amount".into(), value: "1500".into() },
-            VariableRow { name: "التاريخ".into(), vtype: "date_letters".into(), value: "ليس تاريخا".into() },
-            VariableRow { name: "الشخص".into(), vtype: "person".into(), value: "".into() },
+            VariableRow {
+                name: "الثمن".into(),
+                vtype: "amount".into(),
+                value: "1500".into(),
+            },
+            VariableRow {
+                name: "التاريخ".into(),
+                vtype: "date_letters".into(),
+                value: "ليس تاريخا".into(),
+            },
+            VariableRow {
+                name: "الشخص".into(),
+                vtype: "person".into(),
+                value: "".into(),
+            },
         ];
         let md = "# أ\nالمبلغ [الثمن|amount_letters] في [التاريخ] بواسطة [الشخص]";
         let out = validate_variables(md, &rows, &c);
@@ -1026,7 +1239,10 @@ mod tests {
         let none = draft_readiness_core(None, &[], false, false);
         assert!(!none.ok);
         assert_eq!(none.blocking[0].code, "no-draft");
-        assert_eq!(none.headline, "لا توجد مسوّدة لهذا الملف — ابدأ التحرير من نموذج");
+        assert_eq!(
+            none.headline,
+            "لا توجد مسوّدة لهذا الملف — ابدأ التحرير من نموذج"
+        );
 
         // One blocking field (singular headline).
         let errs = vec![VariableError {
@@ -1051,10 +1267,16 @@ mod tests {
         assert_eq!(ready.headline, "المسوّدة ونسخة العمل جاهزتان للاعتماد");
 
         let stale = draft_readiness_core(Some("# أ\nنص كامل"), &[], true, false);
-        assert_eq!(stale.headline, "تغيّرت المسوّدة — أعد تحميل نسخة العمل للمراجعة قبل الاعتماد");
+        assert_eq!(
+            stale.headline,
+            "تغيّرت المسوّدة — أعد تحميل نسخة العمل للمراجعة قبل الاعتماد"
+        );
 
         let upload = draft_readiness_core(Some("# أ\nنص كامل"), &[], false, false);
-        assert_eq!(upload.headline, "المسوّدة مكتملة — حمّل نسخة العمل للمراجعة قبل الاعتماد");
+        assert_eq!(
+            upload.headline,
+            "المسوّدة مكتملة — حمّل نسخة العمل للمراجعة قبل الاعتماد"
+        );
 
         // Empty document blocks as no-clauses before variable errors.
         let empty_doc = draft_readiness_core(Some(""), &[], false, false);
@@ -1064,7 +1286,12 @@ mod tests {
     #[test]
     fn readiness_checks_messages() {
         // All clear.
-        let ctx = ReadinessChecksCtx { working_copy_verified: true, revision_attested: true, revision_no: 2, ..Default::default() };
+        let ctx = ReadinessChecksCtx {
+            working_copy_verified: true,
+            revision_attested: true,
+            revision_no: 2,
+            ..Default::default()
+        };
         let checks = readiness_checks_core(&ctx);
         assert_eq!(checks.len(), 5);
         assert!(checks.iter().all(|c| c.status == "ok"));
@@ -1090,7 +1317,10 @@ mod tests {
         };
         let checks = readiness_checks_core(&bad);
         assert_eq!(checks[0].status, "error");
-        assert_eq!(checks[0].message, "متغيرات غير معبّأة: الثمن، البائع; قيم لا تطابق نوعها: تاريخ الإمضاء");
+        assert_eq!(
+            checks[0].message,
+            "متغيرات غير معبّأة: الثمن، البائع; قيم لا تطابق نوعها: تاريخ الإمضاء"
+        );
         assert_eq!(checks[1].status, "error");
         assert_eq!(
             checks[1].message,
@@ -1114,14 +1344,52 @@ mod tests {
     fn approval_queue_filtering() {
         let drafted = matn_domain::lifecycle::State::Drafted.code();
         let facts = vec![
-            QueueDepotFacts { depot_id: 2, state: drafted.into(), has_draft: true, gate_ok: true, wc_up_to_date: true, received_at: "2026-12-02".into(), ..Default::default() },
-            QueueDepotFacts { depot_id: 1, state: drafted.into(), has_draft: true, gate_ok: false, gate_reasons: vec!["نقص".into()], received_at: "2026-12-01".into(), ..Default::default() },
-            QueueDepotFacts { depot_id: 3, state: drafted.into(), is_approved: true, has_draft: true, received_at: "2026-11-01".into(), ..Default::default() },
-            QueueDepotFacts { depot_id: 4, state: "DEPOSIT".into(), has_draft: true, received_at: "2026-11-02".into(), ..Default::default() },
-            QueueDepotFacts { depot_id: 5, state: drafted.into(), has_draft: false, received_at: "2026-11-03".into(), ..Default::default() },
+            QueueDepotFacts {
+                depot_id: 2,
+                state: drafted.into(),
+                has_draft: true,
+                gate_ok: true,
+                wc_up_to_date: true,
+                received_at: "2026-12-02".into(),
+                ..Default::default()
+            },
+            QueueDepotFacts {
+                depot_id: 1,
+                state: drafted.into(),
+                has_draft: true,
+                gate_ok: false,
+                gate_reasons: vec!["نقص".into()],
+                received_at: "2026-12-01".into(),
+                ..Default::default()
+            },
+            QueueDepotFacts {
+                depot_id: 3,
+                state: drafted.into(),
+                is_approved: true,
+                has_draft: true,
+                received_at: "2026-11-01".into(),
+                ..Default::default()
+            },
+            QueueDepotFacts {
+                depot_id: 4,
+                state: "DEPOSIT".into(),
+                has_draft: true,
+                received_at: "2026-11-02".into(),
+                ..Default::default()
+            },
+            QueueDepotFacts {
+                depot_id: 5,
+                state: drafted.into(),
+                has_draft: false,
+                received_at: "2026-11-03".into(),
+                ..Default::default()
+            },
         ];
         let (rows, ready) = approval_queue_core(&facts);
-        assert_eq!(rows.iter().map(|r| r.depot_id).collect::<Vec<_>>(), vec![1, 2]);
+        assert_eq!(
+            rows.iter().map(|r| r.depot_id).collect::<Vec<_>>(),
+            vec![1, 2]
+        );
         assert_eq!(ready, 1);
         assert!(rows[0].needs_working_copy); // no draft errors, wc not up to date
         assert!(!rows[1].needs_working_copy);

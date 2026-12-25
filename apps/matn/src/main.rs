@@ -37,7 +37,10 @@ fn tafqeet(args: &[String]) -> Result<String, String> {
         Some(other) => return Err(format!("حالة إعراب غير مدعومة: {other}")),
     };
     match kind {
-        "amount" => Ok(matn_arabic::amount_to_words_full(value, "دينار جزائري", true, case).map_err(|e| e.0)?),
+        "amount" => Ok(
+            matn_arabic::amount_to_words_full(value, "دينار جزائري", true, case)
+                .map_err(|e| e.0)?,
+        ),
         "number" => {
             let parts = matn_arabic::parse_decimal(value).map_err(|e| e.0)?;
             if !parts.is_integral() {
@@ -45,10 +48,14 @@ fn tafqeet(args: &[String]) -> Result<String, String> {
             }
             let n = parts.int_part;
             let signed = if parts.negative { -n } else { n };
-            let as_i64: i64 = signed.try_into().map_err(|_| "العدد يتجاوز الحد المدعوم للتفقيط".to_string())?;
+            let as_i64: i64 = signed
+                .try_into()
+                .map_err(|_| "العدد يتجاوز الحد المدعوم للتفقيط".to_string())?;
             Ok(matn_arabic::number_to_words(as_i64, case, true).map_err(|e| e.0)?)
         }
-        "date" => Ok(matn_arabic::date_to_words(value, true, GrammaticalCase::Nom, true).map_err(|e| e.0)?),
+        "date" => Ok(
+            matn_arabic::date_to_words(value, true, GrammaticalCase::Nom, true).map_err(|e| e.0)?,
+        ),
         "year" => Ok(matn_arabic::year_to_words(value, true).map_err(|e| e.0)?),
         "area" => Ok(matn_arabic::area_to_words_full(value, case, true).map_err(|e| e.0)?),
         _ => Err(format!("نوع تفقيط غير مدعوم: {kind}")),
@@ -92,8 +99,14 @@ fn main() -> ExitCode {
     let result: Result<String, String> = match argv.first().map(|s| s.as_str()) {
         Some("tafqeet") => tafqeet(&argv[1..]),
         Some("page") => {
-            let current: i64 = argv.get(1).and_then(|s| s.parse().ok()).ok_or("رقم صفحة حالية غير صالح")?;
-            let total: i64 = argv.get(2).and_then(|s| s.parse().ok()).ok_or("إجمالي صفحات غير صالح")?;
+            let current: i64 = argv
+                .get(1)
+                .and_then(|s| s.parse().ok())
+                .ok_or("رقم صفحة حالية غير صالح")?;
+            let total: i64 = argv
+                .get(2)
+                .and_then(|s| s.parse().ok())
+                .ok_or("إجمالي صفحات غير صالح")?;
             matn_arabic::format_page_label(current, total).map_err(|e| e.0)
         }
         Some("tabs") => {
@@ -111,10 +124,12 @@ fn main() -> ExitCode {
             Ok(out)
         }
         Some("sample") => sample(),
-        _ => return {
-            print!("{USAGE}");
-            ExitCode::from(2)
-        },
+        _ => {
+            return {
+                print!("{USAGE}");
+                ExitCode::from(2)
+            }
+        }
     };
 
     match result {

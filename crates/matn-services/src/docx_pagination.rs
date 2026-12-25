@@ -148,12 +148,42 @@ fn first_descendant_rpr(el: &Element) -> Option<Element> {
 // ---------------------------------------------------------------------------
 
 const PPR_ORDER: [&str; 36] = [
-    "pStyle", "keepNext", "keepLines", "pageBreakBefore", "framePr", "widowControl", "numPr",
-    "suppressLineNumbers", "pBdr", "shd", "tabs", "suppressAutoHyphens", "kinsoku", "wordWrap",
-    "overflowPunct", "topLinePunct", "autoSpaceDE", "autoSpaceDN", "bidi", "adjustRightInd",
-    "snapToGrid", "spacing", "ind", "contextualSpacing", "mirrorIndents", "suppressOverlap", "jc",
-    "textDirection", "textAlignment", "textboxTightWrap", "outlineLvl", "divId", "cnfStyle", "rPr",
-    "sectPr", "pPrChange",
+    "pStyle",
+    "keepNext",
+    "keepLines",
+    "pageBreakBefore",
+    "framePr",
+    "widowControl",
+    "numPr",
+    "suppressLineNumbers",
+    "pBdr",
+    "shd",
+    "tabs",
+    "suppressAutoHyphens",
+    "kinsoku",
+    "wordWrap",
+    "overflowPunct",
+    "topLinePunct",
+    "autoSpaceDE",
+    "autoSpaceDN",
+    "bidi",
+    "adjustRightInd",
+    "snapToGrid",
+    "spacing",
+    "ind",
+    "contextualSpacing",
+    "mirrorIndents",
+    "suppressOverlap",
+    "jc",
+    "textDirection",
+    "textAlignment",
+    "textboxTightWrap",
+    "outlineLvl",
+    "divId",
+    "cnfStyle",
+    "rPr",
+    "sectPr",
+    "pPrChange",
 ];
 
 fn ppr_rank2(local: &str) -> i64 {
@@ -180,7 +210,17 @@ fn order_ppr_children(ppr: &mut Element) {
     let mut indexed: Vec<(i64, usize, Element)> = elems
         .into_iter()
         .enumerate()
-        .map(|(i, e)| (if e.name.uri == W_NS { ppr_rank2(&e.name.local) } else { 65 }, i, e))
+        .map(|(i, e)| {
+            (
+                if e.name.uri == W_NS {
+                    ppr_rank2(&e.name.local)
+                } else {
+                    65
+                },
+                i,
+                e,
+            )
+        })
         .collect();
     indexed.sort_by_key(|(r, i, _)| (*r, *i));
     let mut sorted = indexed.into_iter().map(|(_, _, e)| e).peekable();
@@ -199,7 +239,10 @@ fn order_ppr_children(ppr: &mut Element) {
 }
 
 fn is_on(flag: &Element) -> bool {
-    !matches!(get_w_attr(flag, "val").unwrap_or("1"), "0" | "false" | "off")
+    !matches!(
+        get_w_attr(flag, "val").unwrap_or("1"),
+        "0" | "false" | "off"
+    )
 }
 
 fn style_is_rtl(styles: Option<&Element>, style_id: Option<&str>) -> bool {
@@ -209,7 +252,10 @@ fn style_is_rtl(styles: Option<&Element>, style_id: Option<&str>) -> bool {
         .filter(|s| s.is_w("style") && get_w_attr(s, "type") == Some("paragraph"))
         .collect();
     let lookup = |id: Option<&str>| -> Option<&Element> {
-        para_styles.iter().copied().find(|s| get_w_attr(s, "styleId") == id)
+        para_styles
+            .iter()
+            .copied()
+            .find(|s| get_w_attr(s, "styleId") == id)
     };
     let mut style = lookup(style_id);
     if style.is_none() {
@@ -243,11 +289,13 @@ fn make_ppr_rtl(ppr: &mut Element, styles: Option<&Element>) {
     if bidi_on {
         return;
     }
-    let pstyle_val = find_child(ppr, "pStyle").and_then(|p| get_w_attr(p, "val").map(|s| s.to_string()));
+    let pstyle_val =
+        find_child(ppr, "pStyle").and_then(|p| get_w_attr(p, "val").map(|s| s.to_string()));
     let bidi_exists = find_child(ppr, "bidi").is_some();
     let already_rtl = !bidi_exists && style_is_rtl(styles, pstyle_val.as_deref());
     if !bidi_exists {
-        ppr.children.push(Node::Element(Box::new(Element::w("bidi"))));
+        ppr.children
+            .push(Node::Element(Box::new(Element::w("bidi"))));
     } else if let Some(bidi) = find_child_mut(ppr, "bidi") {
         bidi.remove_attr(W_NS, "val");
     }
@@ -288,7 +336,11 @@ fn make_rpr(base_rpr: Option<&Element>, rtl: bool) -> Element {
 fn make_field_control_rpr(base_rpr: Option<&Element>) -> Element {
     let mut rpr = base_rpr.cloned().unwrap_or_else(|| Element::w("rPr"));
     for tag in ["rtl", "cs"] {
-        if let Some(pos) = rpr.children.iter().position(|c| matches!(c, Node::Element(e) if e.is_w(tag))) {
+        if let Some(pos) = rpr
+            .children
+            .iter()
+            .position(|c| matches!(c, Node::Element(e) if e.is_w(tag)))
+        {
             rpr.children.remove(pos);
         }
     }
@@ -351,7 +403,12 @@ fn make_instr_run(instr: &str, base_rpr: Option<&Element>) -> Element {
     r
 }
 
-fn simple_field_runs(field_name: &str, cached_value: &str, base_rpr: Option<&Element>, dirty: bool) -> Vec<Element> {
+fn simple_field_runs(
+    field_name: &str,
+    cached_value: &str,
+    base_rpr: Option<&Element>,
+    dirty: bool,
+) -> Vec<Element> {
     let mut runs = vec![
         make_fldchar_run("begin", dirty),
         make_instr_run(&format!(" {field_name} "), None),
@@ -375,18 +432,27 @@ fn if_field_runs(
     base_rpr: Option<&Element>,
     true_is_page_field: bool,
 ) -> Vec<Element> {
-    let mut runs = vec![make_fldchar_run("begin", true), make_instr_run(" IF ", None)];
+    let mut runs = vec![
+        make_fldchar_run("begin", true),
+        make_instr_run(" IF ", None),
+    ];
     runs.extend(simple_field_runs(left_field, "1", base_rpr, false));
     runs.push(make_instr_run(&format!(" {op} "), None));
     if right_spec == "NUMPAGES" {
         runs.extend(simple_field_runs("NUMPAGES", "1", base_rpr, false));
-        runs.push(make_instr_run(&format!(" \"{true_text}\" \"{false_text}\" "), base_rpr));
+        runs.push(make_instr_run(
+            &format!(" \"{true_text}\" \"{false_text}\" "),
+            base_rpr,
+        ));
     } else if true_is_page_field {
         runs.push(make_instr_run(&format!("{right_spec} \""), None));
         runs.extend(simple_field_runs("PAGE", "1", base_rpr, false));
         runs.push(make_instr_run(&format!("\" \"{false_text}\" "), None));
     } else {
-        runs.push(make_instr_run(&format!("{right_spec} \"{true_text}\" \"{false_text}\" "), base_rpr));
+        runs.push(make_instr_run(
+            &format!("{right_spec} \"{true_text}\" \"{false_text}\" "),
+            base_rpr,
+        ));
     }
     runs.push(make_fldchar_run("separate", false));
     if !cached_value.is_empty() {
@@ -407,11 +473,38 @@ pub fn build_pagination_runs(max_pages: usize, base_rpr: Option<&Element>) -> Re
         let ordinal = matn_arabic::page_ordinal_feminine_with_max(page_num as i64, max_supported)
             .map_err(|e| msg(e.0))?;
         let cached = if page_num == 1 { ordinal.as_str() } else { "" };
-        runs.extend(if_field_runs("PAGE", "=", &page_num.to_string(), &ordinal, "", cached, base_rpr, false));
+        runs.extend(if_field_runs(
+            "PAGE",
+            "=",
+            &page_num.to_string(),
+            &ordinal,
+            "",
+            cached,
+            base_rpr,
+            false,
+        ));
     }
-    runs.extend(if_field_runs("PAGE", ">", &max_pages.to_string(), "", "", "", base_rpr, true));
+    runs.extend(if_field_runs(
+        "PAGE",
+        ">",
+        &max_pages.to_string(),
+        "",
+        "",
+        "",
+        base_rpr,
+        true,
+    ));
     runs.push(make_text_run(" ", base_rpr));
-    runs.extend(if_field_runs("PAGE", "<", "NUMPAGES", "../..", "والأخيرة", "والأخيرة", base_rpr, false));
+    runs.extend(if_field_runs(
+        "PAGE",
+        "<",
+        "NUMPAGES",
+        "../..",
+        "والأخيرة",
+        "والأخيرة",
+        base_rpr,
+        false,
+    ));
     Ok(runs)
 }
 
@@ -460,7 +553,11 @@ fn parse_field_tokens(nodes: &[(String, String)]) -> (Vec<FieldItem>, usize) {
     for (kind, value) in nodes {
         match kind.as_str() {
             "begin" => {
-                stack.push(Frame { instr: Vec::new(), result: Vec::new(), phase_result: false });
+                stack.push(Frame {
+                    instr: Vec::new(),
+                    result: Vec::new(),
+                    phase_result: false,
+                });
                 max_depth = max_depth.max(stack.len());
             }
             "separate" => {
@@ -508,7 +605,9 @@ fn is_simple_field(upper: &str, name: &str) -> bool {
     if upper == name {
         return true;
     }
-    let Some(rest) = upper.strip_prefix(name) else { return false };
+    let Some(rest) = upper.strip_prefix(name) else {
+        return false;
+    };
     // (?:\s+\\.*)? : at least one whitespace, then a backslash, then anything but newline
     let mut saw_ws = false;
     let mut backslash_after: Option<&str> = None;
@@ -723,7 +822,10 @@ pub fn field_nesting_depth(paragraph: &Element) -> usize {
 type FileList = Vec<(String, Vec<u8>)>;
 
 fn files_get<'a>(files: &'a FileList, name: &str) -> Option<&'a [u8]> {
-    files.iter().find(|(n, _)| n == name).map(|(_, d)| d.as_slice())
+    files
+        .iter()
+        .find(|(n, _)| n == name)
+        .map(|(_, d)| d.as_slice())
 }
 
 fn files_set(files: &mut FileList, name: &str, data: Vec<u8>) {
@@ -735,7 +837,10 @@ fn files_set(files: &mut FileList, name: &str, data: Vec<u8>) {
 }
 
 fn quoteattr(value: &str) -> String {
-    let escaped = value.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let escaped = value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
     if escaped.contains('"') && !escaped.contains('\'') {
         format!("'{escaped}'")
     } else {
@@ -794,9 +899,11 @@ fn ensure_part(files: &mut FileList, name: &str, payload: Vec<u8>, kind: &str) -
         .map(|b| b.to_vec())
         .ok_or_else(|| msg(format!("missing part: {ct_name}")))?;
     let types_doc = parse_xml(&types_bytes)?;
-    let has_override = elem_children(&types_doc.root)
-        .iter()
-        .any(|el| el.name.uri == CT_NS && el.name.local == "Override" && el.get_attr("", "PartName") == Some(part_name.as_str()));
+    let has_override = elem_children(&types_doc.root).iter().any(|el| {
+        el.name.uri == CT_NS
+            && el.name.local == "Override"
+            && el.get_attr("", "PartName") == Some(part_name.as_str())
+    });
     if !has_override {
         let child = format!(
             "<Override PartName={} ContentType=\"{WML_CONTENT_TYPE}.{kind}+xml\"/>",
@@ -894,7 +1001,10 @@ pub struct LayoutInfo {
 
 fn is_footer_part(name: &str) -> bool {
     // ^word/footer\d*\.xml$
-    let Some(core) = name.strip_prefix("word/footer").and_then(|r| r.strip_suffix(".xml")) else {
+    let Some(core) = name
+        .strip_prefix("word/footer")
+        .and_then(|r| r.strip_suffix(".xml"))
+    else {
         return false;
     };
     core.bytes().all(|b| b.is_ascii_digit())
@@ -934,14 +1044,19 @@ pub fn inspect_template_layout(docx_bytes: &[u8]) -> Result<LayoutInfo> {
     let doc_root = parse_xml(&doc_data)?.root;
     let rels = read_rels_map(part_data(&entries, "word/_rels/document.xml.rels")?.as_deref())?;
     let rel_target = |rid: &str| -> String {
-        rels.iter().find(|(id, _, _)| id == rid).map(|(_, _, t)| t.clone()).unwrap_or_default()
+        rels.iter()
+            .find(|(id, _, _)| id == rid)
+            .map(|(_, _, t)| t.clone())
+            .unwrap_or_default()
     };
 
     let mut sects: Vec<&Element> = Vec::new();
     iter_descendants(&doc_root, "sectPr", &mut sects);
     let mut sections: Vec<SectionInfo> = Vec::new();
     for (i, sp) in sects.iter().enumerate() {
-        let pg_num_start = find_child(sp, "pgNumType").and_then(|e| get_w_attr(e, "start")).map(|s| s.to_string());
+        let pg_num_start = find_child(sp, "pgNumType")
+            .and_then(|e| get_w_attr(e, "start"))
+            .map(|s| s.to_string());
         let make_refs = |refs: Vec<&Element>| -> Vec<RefInfo> {
             refs.iter()
                 .map(|fr| {
@@ -954,8 +1069,18 @@ pub fn inspect_template_layout(docx_bytes: &[u8]) -> Result<LayoutInfo> {
                 })
                 .collect()
         };
-        let footer_refs = make_refs(elem_children(sp).into_iter().filter(|c| c.is_w("footerReference")).collect());
-        let header_refs = make_refs(elem_children(sp).into_iter().filter(|c| c.is_w("headerReference")).collect());
+        let footer_refs = make_refs(
+            elem_children(sp)
+                .into_iter()
+                .filter(|c| c.is_w("footerReference"))
+                .collect(),
+        );
+        let header_refs = make_refs(
+            elem_children(sp)
+                .into_iter()
+                .filter(|c| c.is_w("headerReference"))
+                .collect(),
+        );
         sections.push(SectionInfo {
             index: i + 1,
             different_first_page: find_child(sp, "titlePg").is_some(),
@@ -979,14 +1104,18 @@ pub fn inspect_template_layout(docx_bytes: &[u8]) -> Result<LayoutInfo> {
         let froot = parse_xml(&data)?.root;
         let mut instr_els: Vec<&Element> = Vec::new();
         iter_descendants(&froot, "instrText", &mut instr_els);
-        let instrs: Vec<String> = instr_els.iter().map(|el| itertext(el).trim().to_string()).collect();
+        let instrs: Vec<String> = instr_els
+            .iter()
+            .map(|el| itertext(el).trim().to_string())
+            .collect();
         let joined_instr = instrs.concat();
         footers.push(FooterInfo {
             part: fname.to_string(),
             text: subtree_text(&froot),
             has_page_field: instrs.iter().any(|i| i.to_uppercase().contains("PAGE")),
             has_numpages_field: instrs.iter().any(|i| i.to_uppercase().contains("NUMPAGES")),
-            has_arabic_ordinal_if: joined_instr.contains("الأولى") && joined_instr.contains("والأخيرة"),
+            has_arabic_ordinal_if: joined_instr.contains("الأولى")
+                && joined_instr.contains("والأخيرة"),
             tabs: count_descendants(&froot, "tab"),
             tab_stops: count_descendants(&froot, "tabs"),
         });
@@ -1007,7 +1136,8 @@ pub fn inspect_template_layout(docx_bytes: &[u8]) -> Result<LayoutInfo> {
         document_tabs: count_descendants(&doc_root, "tab"),
         document_tab_stops: count_descendants(&doc_root, "tabs"),
         document_line_breaks: count_descendants(&doc_root, "br"),
-        document_fields: count_descendants(&doc_root, "fldChar") + count_descendants(&doc_root, "fldSimple"),
+        document_fields: count_descendants(&doc_root, "fldChar")
+            + count_descendants(&doc_root, "fldSimple"),
         sections,
         footers,
         update_fields_on_open: update_fields,
@@ -1019,16 +1149,35 @@ pub fn inspect_template_layout(docx_bytes: &[u8]) -> Result<LayoutInfo> {
 // ---------------------------------------------------------------------------
 
 const AFTER_UPDATE_FIELDS: [&str; 20] = [
-    "hdrShapeDefaults", "footnotePr", "endnotePr", "compat", "docVars", "rsids", "attachedSchema",
-    "themeFontLang", "clrSchemeMapping", "doNotIncludeSubdocsInStats", "doNotAutoCompressPictures",
-    "forceUpgrade", "captions", "readModeInkLockDown", "smartTagType", "schemaLibrary",
-    "shapeDefaults", "doNotEmbedSmartTags", "decimalSymbol", "listSeparator",
+    "hdrShapeDefaults",
+    "footnotePr",
+    "endnotePr",
+    "compat",
+    "docVars",
+    "rsids",
+    "attachedSchema",
+    "themeFontLang",
+    "clrSchemeMapping",
+    "doNotIncludeSubdocsInStats",
+    "doNotAutoCompressPictures",
+    "forceUpgrade",
+    "captions",
+    "readModeInkLockDown",
+    "smartTagType",
+    "schemaLibrary",
+    "shapeDefaults",
+    "doNotEmbedSmartTags",
+    "decimalSymbol",
+    "listSeparator",
 ];
 
 fn ensure_update_fields_setting(settings_bytes: Option<&[u8]>) -> Result<Vec<u8>> {
     let mut doc = match settings_bytes {
         Some(b) => parse_xml(b)?,
-        None => ParsedDoc { root: Element::w("settings"), root_decls: Vec::new() },
+        None => ParsedDoc {
+            root: Element::w("settings"),
+            root_decls: Vec::new(),
+        },
     };
     if find_child(&doc.root, "updateFields").is_none() {
         let elems = elem_children(&doc.root);
@@ -1069,7 +1218,10 @@ fn starts_with_ci_at(hay: &[char], at: usize, word: &str) -> bool {
     if at + w.len() > hay.len() {
         return false;
     }
-    hay[at..at + w.len()].iter().zip(w.iter()).all(|(a, b)| a.eq_ignore_ascii_case(b))
+    hay[at..at + w.len()]
+        .iter()
+        .zip(w.iter())
+        .all(|(a, b)| a.eq_ignore_ascii_case(b))
 }
 
 fn skip_ws_fwd(ch: &[char], mut i: usize) -> usize {
@@ -1291,7 +1443,10 @@ fn top_level_fields(container: &Element) -> Option<Vec<(String, Vec<usize>)>> {
     let mut members: Vec<usize> = Vec::new();
     for (idx, child) in elems.iter().enumerate() {
         if child.is_w("fldSimple") && depth == 0 {
-            fields.push((get_w_attr(child, "instr").unwrap_or("").to_string(), vec![idx]));
+            fields.push((
+                get_w_attr(child, "instr").unwrap_or("").to_string(),
+                vec![idx],
+            ));
             continue;
         }
         let kind = if child.is_w("r") {
@@ -1345,14 +1500,18 @@ fn text_runs_from(elems: &[&Element], start: i64, step: i64, limit: usize) -> Ve
     while index >= 0 && index < upper {
         let child = elems[index as usize];
         if child.is_w("r") {
-            let ok = elem_children(child)
-                .iter()
-                .all(|e| e.name.uri == W_NS && ["rPr", "t", "lastRenderedPageBreak"].contains(&e.name.local.as_str()));
+            let ok = elem_children(child).iter().all(|e| {
+                e.name.uri == W_NS
+                    && ["rPr", "t", "lastRenderedPageBreak"].contains(&e.name.local.as_str())
+            });
             if !ok {
                 break;
             }
             out.push(index as usize);
-        } else if !(child.is_w("proofErr") || child.is_w("bookmarkStart") || child.is_w("bookmarkEnd")) {
+        } else if !(child.is_w("proofErr")
+            || child.is_w("bookmarkStart")
+            || child.is_w("bookmarkEnd"))
+        {
             break;
         }
         index += step;
@@ -1444,7 +1603,11 @@ fn strip_text(container: &mut Element, run_elem_indices: &[usize], kind: StripKi
     };
     if si == ei {
         let cur = texts[si].clone();
-        new_texts[si] = format!("{}{}", slice(&cur, 0, soff), slice(&cur, eoff + 1, usize::MAX));
+        new_texts[si] = format!(
+            "{}{}",
+            slice(&cur, 0, soff),
+            slice(&cur, eoff + 1, usize::MAX)
+        );
     } else {
         let head = slice(&texts[si], 0, soff);
         new_texts[si] = head;
@@ -1536,7 +1699,15 @@ fn replace_page_fields(container: &mut Element, max_pages: usize) -> Result<bool
             .chain(before.iter())
             .map(|&ri| elems[ri] as *const Element)
             .collect();
-        (member_ptrs, around_ptrs, base_rpr, betweens, after, before, lead)
+        (
+            member_ptrs,
+            around_ptrs,
+            base_rpr,
+            betweens,
+            after,
+            before,
+            lead,
+        )
     };
     let first = numbering[0].1[0];
 
@@ -1563,10 +1734,12 @@ fn replace_page_fields(container: &mut Element, max_pages: usize) -> Result<bool
         let mut i = 0usize;
         while i < container.children.len() {
             let remove = match &container.children[i] {
-                Node::Element(e) if around_set.contains(&(&**e as *const Element)) => elem_children(e)
-                    .iter()
-                    .filter(|c| c.is_w("t"))
-                    .all(|t| t.text_content().is_empty()),
+                Node::Element(e) if around_set.contains(&(&**e as *const Element)) => {
+                    elem_children(e)
+                        .iter()
+                        .filter(|c| c.is_w("t"))
+                        .all(|t| t.text_content().is_empty())
+                }
                 _ => false,
             };
             if remove {
@@ -1589,7 +1762,10 @@ fn holds_only_label(p: &Element) -> bool {
         }
     }
     for el in elem_children(p) {
-        if !(el.name.uri == W_NS && ["pPr", "r", "proofErr", "bookmarkStart", "bookmarkEnd"].contains(&el.name.local.as_str())) {
+        if !(el.name.uri == W_NS
+            && ["pPr", "r", "proofErr", "bookmarkStart", "bookmarkEnd"]
+                .contains(&el.name.local.as_str()))
+        {
             return false;
         }
     }
@@ -1672,7 +1848,11 @@ fn replace_footer_pagination(
     }
 }
 
-fn add_footer_relationship_and_ref(files: &mut FileList, footer_name: &str, footer_bytes: Vec<u8>) -> Result<()> {
+fn add_footer_relationship_and_ref(
+    files: &mut FileList,
+    footer_name: &str,
+    footer_bytes: Vec<u8>,
+) -> Result<()> {
     let rel_id = ensure_part(files, footer_name, footer_bytes, "footer")?;
     let doc_bytes = files_get(files, "word/document.xml")
         .map(|b| b.to_vec())
@@ -1766,7 +1946,8 @@ pub fn apply_dynamic_pagination(
         .collect();
     for name in footer_names {
         let data = files_get(&files, &name).unwrap().to_vec();
-        let (new_bytes, changed) = replace_footer_pagination(&data, max_pages, styles_root.as_ref())?;
+        let (new_bytes, changed) =
+            replace_footer_pagination(&data, max_pages, styles_root.as_ref())?;
         if changed {
             files_set(&mut files, &name, new_bytes);
             updated_footers.push(name);
@@ -1781,8 +1962,13 @@ pub fn apply_dynamic_pagination(
         let footer_name = format!("footer{idx}.xml");
         let mut ftr = Element::w("ftr");
         ftr.children
-            .push(Node::Element(Box::new(build_pagination_paragraph(max_pages, None, None)?)));
-        let ftr_bytes = serialize_xml(&ParsedDoc { root: ftr, root_decls: Vec::new() });
+            .push(Node::Element(Box::new(build_pagination_paragraph(
+                max_pages, None, None,
+            )?)));
+        let ftr_bytes = serialize_xml(&ParsedDoc {
+            root: ftr,
+            root_decls: Vec::new(),
+        });
         add_footer_relationship_and_ref(&mut files, &footer_name, ftr_bytes)?;
         updated_footers.push(format!("word/{footer_name}"));
     }
@@ -1814,7 +2000,12 @@ pub fn apply_dynamic_pagination(
         if current == original {
             payloads.push((e.method, e.crc, e.uncomp_size, e.comp.clone()));
         } else {
-            payloads.push((8, crc32(current), current.len() as u32, deflate_stored(current)));
+            payloads.push((
+                8,
+                crc32(current),
+                current.len() as u32,
+                deflate_stored(current),
+            ));
         }
         out_entries.push(ZipEntry {
             name: e.name.clone(),
@@ -1881,9 +2072,10 @@ pub fn is_static_page_label(text: &str) -> bool {
         // alternative 1: الصفحة + 1..5 arabic words + suffix
         if tokens.len() >= 3 && tokens.len() <= 7 && suffix_ok(tokens[tokens.len() - 1]) {
             let middle = &tokens[1..tokens.len() - 1];
-            if middle.iter().all(|t| {
-                !t.is_empty() && t.chars().all(|c| ('\u{0621}'..='\u{064A}').contains(&c))
-            }) {
+            if middle
+                .iter()
+                .all(|t| !t.is_empty() && t.chars().all(|c| ('\u{0621}'..='\u{064A}').contains(&c)))
+            {
                 return true;
             }
         }
@@ -1898,7 +2090,11 @@ pub fn is_static_page_label(text: &str) -> bool {
         }
     }
     // alternative 3: digits من digits صفحة
-    tokens.len() == 4 && all_digits(tokens[0]) && tokens[1] == "من" && all_digits(tokens[2]) && tokens[3] == "صفحة"
+    tokens.len() == 4
+        && all_digits(tokens[0])
+        && tokens[1] == "من"
+        && all_digits(tokens[2])
+        && tokens[3] == "صفحة"
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1935,7 +2131,11 @@ pub fn detect_static_page_labels(docx_bytes: &[u8]) -> Result<Vec<StaticLabelHit
         }
         let text = subtree_text(p).trim().to_string();
         if is_static_page_label(&text) {
-            hits.push(StaticLabelHit { part: "word/document.xml".to_string(), paragraph_index: idx, text });
+            hits.push(StaticLabelHit {
+                part: "word/document.xml".to_string(),
+                paragraph_index: idx,
+                text,
+            });
         }
     }
     Ok(hits)
@@ -2012,7 +2212,13 @@ mod tests {
     #[test]
     fn acte_footer_replaced_with_ordinal_fields() {
         let raw = matn_templates::bundled_template_bytes("acte").unwrap();
-        let (out, meta) = apply_dynamic_pagination(raw, "arabic_ordinal_footer", DEFAULT_MAX_ORDINAL_PAGES, false).unwrap();
+        let (out, meta) = apply_dynamic_pagination(
+            raw,
+            "arabic_ordinal_footer",
+            DEFAULT_MAX_ORDINAL_PAGES,
+            false,
+        )
+        .unwrap();
         assert!(meta.applied);
         assert_eq!(meta.updated_footers, vec!["word/footer1.xml".to_string()]);
         assert!(meta.update_fields_enabled);
@@ -2022,7 +2228,10 @@ mod tests {
         assert!(info.footers[0].has_arabic_ordinal_if);
 
         let entries = zip_read_entries(&out).unwrap();
-        let fdata = entries.iter().find(|e| e.name == "word/footer1.xml").unwrap();
+        let fdata = entries
+            .iter()
+            .find(|e| e.name == "word/footer1.xml")
+            .unwrap();
         let fbytes = zip_entry_data(fdata).unwrap();
         let fdoc = parse_xml(&fbytes).unwrap();
         let mut paras: Vec<&Element> = Vec::new();
@@ -2056,10 +2265,17 @@ mod tests {
 
     #[test]
     fn static_label_matcher_goldens() {
-        for t in ["الصفحة الأولى والأخيرة", "الصفحة السادسة عشرة والأخيرة", "الصفحة 2 ../..", "1 من 1 صفحة", "الصفحة 12 من 40"] {
+        for t in [
+            "الصفحة الأولى والأخيرة",
+            "الصفحة السادسة عشرة والأخيرة",
+            "الصفحة 2 ../..",
+            "1 من 1 صفحة",
+            "الصفحة 12 من 40",
+        ] {
             assert!(is_static_page_label(t), "expected label: {t}");
         }
-        for t in ["هذا العقد يثبت أن الصفحة الأولى مذكورة", "الصفحة الأولى", ""] {
+        for t in ["هذا العقد يثبت أن الصفحة الأولى مذكورة", "الصفحة الأولى", ""]
+        {
             assert!(!is_static_page_label(t), "expected non-label: {t}");
         }
         // strip on acte: nothing removed, output still readable
@@ -2073,7 +2289,8 @@ mod tests {
     #[test]
     fn policy_none_returns_bytes_unchanged() {
         let raw = matn_templates::bundled_template_bytes("acte").unwrap();
-        let (out, meta) = apply_dynamic_pagination(raw, "none", DEFAULT_MAX_ORDINAL_PAGES, false).unwrap();
+        let (out, meta) =
+            apply_dynamic_pagination(raw, "none", DEFAULT_MAX_ORDINAL_PAGES, false).unwrap();
         assert!(!meta.applied);
         assert_eq!(meta.reason.as_deref(), Some("policy=none"));
         assert_eq!(out.as_slice(), raw);

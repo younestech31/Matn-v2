@@ -96,7 +96,8 @@ pub fn list_modeles(
             continue;
         }
         if !q.is_empty() {
-            let hay = format!("{} {} {}", item.label, item.type_label, item.markdown).to_lowercase();
+            let hay =
+                format!("{} {} {}", item.label, item.type_label, item.markdown).to_lowercase();
             if !hay.contains(&q) {
                 continue;
             }
@@ -189,7 +190,11 @@ mod tests {
         assert_eq!(s.drafts_count, 2);
 
         let s2 = serialize_summary(
-            &ModeleRow { type_acte_id: Some(99), direction: None, ..golden_row() },
+            &ModeleRow {
+                type_acte_id: Some(99),
+                direction: None,
+                ..golden_row()
+            },
             &BTreeMap::new(),
             &BTreeMap::new(),
         );
@@ -223,7 +228,12 @@ mod tests {
     fn list_filters() {
         let rows = vec![
             golden_row(),
-            ModeleRow { id: 9, label: "إيجار محل", type_acte_id: Some(4), ..golden_row() },
+            ModeleRow {
+                id: 9,
+                label: "إيجار محل",
+                type_acte_id: Some(4),
+                ..golden_row()
+            },
         ];
         let type_map = BTreeMap::from([(3i64, "بيع".to_string()), (4i64, "إيجار".to_string())]);
         let all = list_modeles(&rows, &type_map, &BTreeMap::new(), "", "");

@@ -9,8 +9,23 @@
 
 /// Collapse whitespace runs and cap length (reference `_clean_line`).
 pub fn clean_line(value: &str, limit: usize) -> String {
-    let replaced: String = value.chars().map(|c| if c == '\r' || c == '\n' || c == '\t' { ' ' } else { c }).collect();
-    replaced.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(limit).collect()
+    let replaced: String = value
+        .chars()
+        .map(|c| {
+            if c == '\r' || c == '\n' || c == '\t' {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect();
+    replaced
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(limit)
+        .collect()
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -68,7 +83,11 @@ pub fn normalize_rep(raw: Option<&RepresentativeRaw>) -> Option<Representative> 
     let role = clean_line(raw.role.as_deref().unwrap_or(""), 60);
     Some(Representative {
         name,
-        role: if role.is_empty() { "ممثّل قانوني".to_string() } else { role },
+        role: if role.is_empty() {
+            "ممثّل قانوني".to_string()
+        } else {
+            role
+        },
         basis: clean_line(raw.basis.as_deref().unwrap_or(""), 120),
     })
 }
@@ -113,7 +132,11 @@ pub fn format_summary(party: &PartyView) -> String {
             } else {
                 format!(" بموجب {}", rep.basis)
             };
-            let role = if rep.role.is_empty() { "ممثّل" } else { rep.role.as_str() };
+            let role = if rep.role.is_empty() {
+                "ممثّل"
+            } else {
+                rep.role.as_str()
+            };
             base.push_str(&format!(" — يمثّله {} ({role}{basis})", rep.name));
         }
     }
@@ -123,7 +146,13 @@ pub fn format_summary(party: &PartyView) -> String {
 /// Snapshot kind used by the bound-roles agreement check: a party with
 /// group members is a "group" snapshot (reference `_row_to_party`).
 pub fn snapshot_kind(kind: &str) -> &'static str {
-    if kind == "group" { "group" } else if kind == "entity" { "entity" } else { "individual" }
+    if kind == "group" {
+        "group"
+    } else if kind == "entity" {
+        "entity"
+    } else {
+        "individual"
+    }
 }
 
 #[cfg(test)]
@@ -137,9 +166,21 @@ mod tests {
         assert_eq!(clean_line(&"x".repeat(200), 10), "xxxxxxxxxx");
 
         let members = normalize_members(&[
-            MemberRaw { name: Some("أحمد".into()), identifier: Some("123".into()), share: Some("50%".into()) },
-            MemberRaw { name: Some(String::new()), identifier: None, share: None },
-            MemberRaw { name: Some("سارة".into()), identifier: None, share: None },
+            MemberRaw {
+                name: Some("أحمد".into()),
+                identifier: Some("123".into()),
+                share: Some("50%".into()),
+            },
+            MemberRaw {
+                name: Some(String::new()),
+                identifier: None,
+                share: None,
+            },
+            MemberRaw {
+                name: Some("سارة".into()),
+                identifier: None,
+                share: None,
+            },
         ]);
         assert_eq!(members.len(), 2);
         assert_eq!(members[0].identifier, "123");
@@ -163,8 +204,16 @@ mod tests {
             kind: "group".into(),
             identifier: String::new(),
             members: vec![
-                Member { name: "أحمد".into(), identifier: "111".into(), share: "60%".into() },
-                Member { name: "سارة".into(), identifier: String::new(), share: "40%".into() },
+                Member {
+                    name: "أحمد".into(),
+                    identifier: "111".into(),
+                    share: "60%".into(),
+                },
+                Member {
+                    name: "سارة".into(),
+                    identifier: String::new(),
+                    share: "40%".into(),
+                },
             ],
             representative: Some(Representative {
                 name: "خالد".into(),
@@ -191,9 +240,16 @@ mod tests {
             kind: "entity".into(),
             identifier: "RC99".into(),
             members: vec![],
-            representative: Some(Representative { name: "ليلى".into(), role: String::new(), basis: String::new() }),
+            representative: Some(Representative {
+                name: "ليلى".into(),
+                role: String::new(),
+                basis: String::new(),
+            }),
         };
-        assert_eq!(format_summary(&entity), "مؤسسة النور (RC99) — يمثّله ليلى (ممثّل)");
+        assert_eq!(
+            format_summary(&entity),
+            "مؤسسة النور (RC99) — يمثّله ليلى (ممثّل)"
+        );
     }
 
     #[test]

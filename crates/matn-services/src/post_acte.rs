@@ -46,12 +46,21 @@ fn acte_number_label(acte: &actes::ActeRow) -> String {
 }
 
 fn delivered_at_label(delivery: &misc::DeliveryRow) -> String {
-    delivery.delivered_at.chars().take(19).collect::<String>().replace('T', " ")
+    delivery
+        .delivered_at
+        .chars()
+        .take(19)
+        .collect::<String>()
+        .replace('T', " ")
 }
 
 fn type_label_or_dash(conn: &Connection, depot: &depots::DepotRow) -> Result<String> {
     let label = crate::rendering::type_by_id(conn, depot.type_acte_id)?;
-    Ok(if label.is_empty() { "—".to_string() } else { label })
+    Ok(if label.is_empty() {
+        "—".to_string()
+    } else {
+        label
+    })
 }
 
 fn require_delivery(
@@ -67,10 +76,26 @@ fn require_delivery(
 
 /// Mirror of `_try_advance`: evaluate the gate and advance only when
 /// it passes; every failure is silent (best-effort state progression).
-fn try_advance(conn: &Connection, vault: &Vault, wc_root: &Path, depot_id: i64, target: State, actor: &str) {
+fn try_advance(
+    conn: &Connection,
+    vault: &Vault,
+    wc_root: &Path,
+    depot_id: i64,
+    target: State,
+    actor: &str,
+) {
     if let Ok(gate) = evaluate(conn, vault, wc_root, depot_id, target.code(), actor) {
         if gate.ok {
-            let _ = advance(conn, vault, wc_root, depot_id, target.code(), actor, false, "");
+            let _ = advance(
+                conn,
+                vault,
+                wc_root,
+                depot_id,
+                target.code(),
+                actor,
+                false,
+                "",
+            );
         }
     }
 }
@@ -231,13 +256,22 @@ pub fn receipt_prints(
         if let Some(sha16) = detail
             .split("sha256=")
             .nth(1)
-            .filter(|s| s.len() >= 16 && s[..16].chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()))
+            .filter(|s| {
+                s.len() >= 16
+                    && s[..16]
+                        .chars()
+                        .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+            })
             .map(|s| s[..16].to_string())
         {
             let owner = detail
                 .split("delivery=")
                 .nth(1)
-                .map(|s| s.chars().take_while(|c| c.is_ascii_digit()).collect::<String>())
+                .map(|s| {
+                    s.chars()
+                        .take_while(|c| c.is_ascii_digit())
+                        .collect::<String>()
+                })
                 .unwrap_or_default();
             owners.insert(sha16, owner);
         }
@@ -321,7 +355,11 @@ pub fn receipt_meta(
     let office_line = [
         office.addr_ar.clone(),
         office.tasjil_office.clone(),
-        if office.tel.is_empty() { String::new() } else { format!("الهاتف {}", office.tel) },
+        if office.tel.is_empty() {
+            String::new()
+        } else {
+            format!("الهاتف {}", office.tel)
+        },
         office.mail.clone(),
     ]
     .iter()
@@ -331,15 +369,25 @@ pub fn receipt_meta(
     .join(" · ");
     let mut fields: Vec<(String, String)> = vec![
         ("رقم العقد".to_string(), acte_number_label(&acte)),
-        ("تاريخ العقد".to_string(), crate::rendering::fmt_date(&acte.act_date)),
+        (
+            "تاريخ العقد".to_string(),
+            crate::rendering::fmt_date(&acte.act_date),
+        ),
         ("نوع العقد".to_string(), type_label_or_dash(conn, &depot)?),
-        ("الأطراف".to_string(), format!("{} / {}", depot.party1, depot.party2)),
+        (
+            "الأطراف".to_string(),
+            format!("{} / {}", depot.party1, depot.party2),
+        ),
         ("الوثيقة المسلَّمة".to_string(), delivery.doc_kind.clone()),
         ("المستلم".to_string(), delivery.recipient.clone()),
         ("تاريخ التسليم".to_string(), delivered_at_label(&delivery)),
         (
             "مرجع التسليم".to_string(),
-            if delivery.ref_no.is_empty() { "—".to_string() } else { delivery.ref_no.clone() },
+            if delivery.ref_no.is_empty() {
+                "—".to_string()
+            } else {
+                delivery.ref_no.clone()
+            },
         ),
     ];
     if let Some(att) = &attestation {
@@ -364,7 +412,11 @@ pub fn receipt_meta(
         office_name: office.name_ar.clone(),
         office_line,
         document_title: "وصل تسليم وثيقة".to_string(),
-        subtitle: if print_no == 1 { String::new() } else { format!("نسخة معادة رقم {print_no}") },
+        subtitle: if print_no == 1 {
+            String::new()
+        } else {
+            format!("نسخة معادة رقم {print_no}")
+        },
         statement: "أقرّ أنا الموقّع أدناه باستلام الوثيقة الموصوفة أعلاه، وأتحمّل مسؤولية حفظها."
             .to_string(),
         fields,
@@ -373,7 +425,11 @@ pub fn receipt_meta(
         footer: "لا يُعتدّ بهذا الوصل بلا توقيع المستلم. أي كشط أو تعديل يُبطله.".to_string(),
         print_no,
         digest,
-        issued_at: issued_at.chars().take(16).collect::<String>().replace('T', " "),
+        issued_at: issued_at
+            .chars()
+            .take(16)
+            .collect::<String>()
+            .replace('T', " "),
     })
 }
 
@@ -414,7 +470,10 @@ pub fn delivery_receipt(
     let mut lines: Vec<String> = vec![
         format!("المكتب: {} — {}", office.name_ar, office.wilaya),
         format!("رقم العقد: {}", acte_number_label(&acte)),
-        format!("تاريخ العقد: {}", crate::rendering::fmt_date(&acte.act_date)),
+        format!(
+            "تاريخ العقد: {}",
+            crate::rendering::fmt_date(&acte.act_date)
+        ),
         format!("نوع العقد: {label}"),
         format!("الأطراف: {} / {}", depot.party1, depot.party2),
         format!("الوثيقة المسلَّمة: {}", delivery.doc_kind),
@@ -422,7 +481,11 @@ pub fn delivery_receipt(
         format!("تاريخ التسليم: {}", delivered_at_label(&delivery)),
         format!(
             "مرجع التسليم: {}",
-            if delivery.ref_no.is_empty() { "—".to_string() } else { delivery.ref_no.clone() }
+            if delivery.ref_no.is_empty() {
+                "—".to_string()
+            } else {
+                delivery.ref_no.clone()
+            }
         ),
     ];
     if let Some(att) = &attestation {
@@ -438,9 +501,15 @@ pub fn delivery_receipt(
     let print_no = previous.len() as i64 + 1;
     let issued_at = matn_storage::utcnow();
     if print_no > 1 {
-        let origin_at: String =
-            previous[0].created_at.chars().take(19).collect::<String>().replace('T', " ");
-        lines.push(format!("نسخة معادة رقم {print_no} — الأصل طُبع في {origin_at}"));
+        let origin_at: String = previous[0]
+            .created_at
+            .chars()
+            .take(19)
+            .collect::<String>()
+            .replace('T', " ");
+        lines.push(format!(
+            "نسخة معادة رقم {print_no} — الأصل طُبع في {origin_at}"
+        ));
     }
     let title = if print_no == 1 {
         "وصل تسليم وثيقة".to_string()
@@ -475,7 +544,11 @@ pub fn delivery_receipt(
     audit_append(
         conn,
         actor,
-        if print_no == 1 { "delivery.receipt" } else { "delivery.receipt_reprint" },
+        if print_no == 1 {
+            "delivery.receipt"
+        } else {
+            "delivery.receipt_reprint"
+        },
         "acte",
         &acte.id.to_string(),
         &format!("delivery={delivery_id} print_no={print_no} sha256={sha16}"),
@@ -686,7 +759,16 @@ pub fn archive_package(
     for row in misc::generated_for_depot(conn, depot_id, Some("official"))? {
         let payload = vault.read(&row.rel_path, None)?;
         let name = format!("doc_{}_{}.docx", row.doc_type, uuid_prefix(&row.uuid));
-        archive_write(conn, vault, acte.id, &folder, &name, &payload, "generated", &mut manifest)?;
+        archive_write(
+            conn,
+            vault,
+            acte.id,
+            &folder,
+            &name,
+            &payload,
+            "generated",
+            &mut manifest,
+        )?;
     }
     for doc in depots::documents_for_depot(conn, depot_id)? {
         if doc.stored_uuid.is_empty() {
@@ -700,7 +782,16 @@ pub fn archive_package(
             _ => "bin",
         };
         let name = format!("src_{}_{}.{ext}", doc.id, uuid_prefix(&doc.stored_uuid));
-        archive_write(conn, vault, acte.id, &folder, &name, &payload, "attachment", &mut manifest)?;
+        archive_write(
+            conn,
+            vault,
+            acte.id,
+            &folder,
+            &name,
+            &payload,
+            "attachment",
+            &mut manifest,
+        )?;
     }
 
     let revisions: Vec<JsonValue> = revision_history(conn, depot_id)?
@@ -731,9 +822,15 @@ pub fn archive_package(
                 ("num".to_string(), num_json(acte.num as f64)),
                 ("year".to_string(), num_json(acte.year as f64)),
                 ("bis".to_string(), num_json(acte.bis as f64)),
-                ("act_date".to_string(), JsonValue::String(acte.act_date.clone())),
+                (
+                    "act_date".to_string(),
+                    JsonValue::String(acte.act_date.clone()),
+                ),
                 ("pages".to_string(), num_json(acte.pages as f64)),
-                ("repertoire".to_string(), JsonValue::String(acte.repertoire.clone())),
+                (
+                    "repertoire".to_string(),
+                    JsonValue::String(acte.repertoire.clone()),
+                ),
             ]),
         ),
         (
@@ -773,8 +870,14 @@ pub fn archive_package(
             "numbering".to_string(),
             JsonValue::Object(vec![
                 ("chain_seq".to_string(), num_json(acte.chain_seq as f64)),
-                ("chain_hash".to_string(), JsonValue::String(acte.chain_hash.clone())),
-                ("chain_prev".to_string(), JsonValue::String(acte.chain_prev.clone())),
+                (
+                    "chain_hash".to_string(),
+                    JsonValue::String(acte.chain_hash.clone()),
+                ),
+                (
+                    "chain_prev".to_string(),
+                    JsonValue::String(acte.chain_prev.clone()),
+                ),
             ]),
         ),
     ]);
@@ -819,12 +922,21 @@ pub fn archive_package(
     )?;
 
     let manifest_doc = JsonValue::Object(vec![
-        ("acte".to_string(), JsonValue::String(acte.repertoire.clone())),
+        (
+            "acte".to_string(),
+            JsonValue::String(acte.repertoire.clone()),
+        ),
         ("files".to_string(), JsonValue::Array(manifest.clone())),
-        ("attachments_ok".to_string(), JsonValue::Bool(attachments.ok)),
+        (
+            "attachments_ok".to_string(),
+            JsonValue::Bool(attachments.ok),
+        ),
     ]);
-    let manifest_sha =
-        vault.put(&format!("archive/{folder}/manifest.json"), stringify_pretty(&manifest_doc).as_bytes(), None)?;
+    let manifest_sha = vault.put(
+        &format!("archive/{folder}/manifest.json"),
+        stringify_pretty(&manifest_doc).as_bytes(),
+        None,
+    )?;
     misc::archive_seal_create(
         conn,
         &misc::ArchiveSealRow {
@@ -885,7 +997,11 @@ pub struct ArchiveVerifyOutcome {
 
 /// Periodic archive integrity check: every file against its manifest
 /// hash, plus the independent seal row.
-pub fn verify_archive(conn: &Connection, vault: &Vault, folder: &str) -> Result<ArchiveVerifyOutcome> {
+pub fn verify_archive(
+    conn: &Connection,
+    vault: &Vault,
+    folder: &str,
+) -> Result<ArchiveVerifyOutcome> {
     let manifest_rel = format!("archive/{folder}/manifest.json");
     if !vault.exists(&manifest_rel) {
         return Err(msg("لا توجد حزمة أرشيف بهذا المسار"));
@@ -910,21 +1026,33 @@ pub fn verify_archive(conn: &Connection, vault: &Vault, folder: &str) -> Result<
         };
         let rel = format!("archive/{folder}/{file}");
         if !vault.exists(&rel) {
-            bad.push(ArchiveBadFile { file, reason: "missing".to_string() });
+            bad.push(ArchiveBadFile {
+                file,
+                reason: "missing".to_string(),
+            });
             continue;
         }
         match vault.read(&rel, None) {
             Ok(payload) => {
                 if matn_domain::sha256_hex(&payload) != expected {
-                    bad.push(ArchiveBadFile { file, reason: "hash-mismatch".to_string() });
+                    bad.push(ArchiveBadFile {
+                        file,
+                        reason: "hash-mismatch".to_string(),
+                    });
                 }
             }
-            Err(e) => bad.push(ArchiveBadFile { file, reason: format!("unreadable: {e}") }),
+            Err(e) => bad.push(ArchiveBadFile {
+                file,
+                reason: format!("unreadable: {e}"),
+            }),
         }
     }
     let seal = misc::archive_seal_by_folder(conn, folder)?;
     match &seal {
-        None => bad.push(ArchiveBadFile { file: "manifest.json".to_string(), reason: "no-seal".to_string() }),
+        None => bad.push(ArchiveBadFile {
+            file: "manifest.json".to_string(),
+            reason: "no-seal".to_string(),
+        }),
         Some(s) if matn_domain::sha256_hex(&manifest_raw) != s.manifest_sha256 => {
             bad.push(ArchiveBadFile {
                 file: "manifest.json".to_string(),
@@ -1010,7 +1138,20 @@ fn valid_ymd(y: i64, m: i64, d: i64) -> bool {
         return false;
     }
     let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
-    let dim = [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][(m - 1) as usize];
+    let dim = [
+        31,
+        if leap { 29 } else { 28 },
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ][(m - 1) as usize];
     (1..=dim).contains(&d)
 }
 
@@ -1037,9 +1178,10 @@ fn legal_window_days(conn: &Connection, window_days: Option<i64>) -> Result<i64>
         }
     }
     match misc::setting_get(conn, "legal.window_days", None)? {
-        Some(s) if !s.trim().is_empty() => s.trim().parse::<i64>().map_err(|_| {
-            msg(format!("قيمة legal.window_days غير رقمية: {s}"))
-        }),
+        Some(s) if !s.trim().is_empty() => s
+            .trim()
+            .parse::<i64>()
+            .map_err(|_| msg(format!("قيمة legal.window_days غير رقمية: {s}"))),
         _ => Ok(30),
     }
 }
@@ -1057,8 +1199,10 @@ pub fn compliance_status(conn: &Connection, window_days: Option<i64>) -> Result<
             continue;
         };
         let age = today - days_from_civil(y, m, d);
-        let registered = !misc::integrations_for_acte(conn, acte.id, Some("registration"))?.is_empty();
-        let published = !misc::integrations_for_acte(conn, acte.id, Some("publication"))?.is_empty();
+        let registered =
+            !misc::integrations_for_acte(conn, acte.id, Some("registration"))?.is_empty();
+        let published =
+            !misc::integrations_for_acte(conn, acte.id, Some("publication"))?.is_empty();
         rows.push(ComplianceRow {
             acte_id: acte.id,
             repertoire: acte.repertoire.clone(),
@@ -1072,7 +1216,11 @@ pub fn compliance_status(conn: &Connection, window_days: Option<i64>) -> Result<
         });
     }
     let at_risk = rows.iter().filter(|r| r.at_risk).cloned().collect();
-    Ok(ComplianceStatus { window_days: window, at_risk, items: rows })
+    Ok(ComplianceStatus {
+        window_days: window,
+        at_risk,
+        items: rows,
+    })
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -1102,7 +1250,11 @@ pub fn monthly_report(conn: &Connection) -> Result<MonthlyReport> {
         bucket.published += row.published as i64;
         bucket.at_risk += row.at_risk as i64;
     }
-    Ok(MonthlyReport { window_days: status.window_days, months, at_risk: status.at_risk })
+    Ok(MonthlyReport {
+        window_days: status.window_days,
+        months,
+        at_risk: status.at_risk,
+    })
 }
 
 #[cfg(test)]
@@ -1129,75 +1281,88 @@ mod tests {
     }
 
     fn seed_indexed(conn: &Connection, vault: &Vault, base: &Path) -> i64 {
-        persons::create(conn, &persons::PersonRow {
-            id: 0,
-            kind: "natural".to_string(),
-            first_name: "أحمد".to_string(),
-            last_name: "بن يوسف".to_string(),
-            father_name: String::new(),
-            mother_name: String::new(),
-            birth_date: "1990-01-01".to_string(),
-            birth_place: "وهران".to_string(),
-            id_number: "123".to_string(),
-            id_issued_at: String::new(),
-            job: String::new(),
-            nationality: "جزائرية".to_string(),
-            address: String::new(),
-            legal_form: String::new(),
-            legal_name: String::new(),
-            legal_address: String::new(),
-            rc_number: String::new(),
-            rc_date: String::new(),
-            nif: String::new(),
-            capital: 0.0,
-            nae: String::new(),
-            created_at: "2026-03-01T00:00:00Z".to_string(),
-        })
+        persons::create(
+            conn,
+            &persons::PersonRow {
+                id: 0,
+                kind: "natural".to_string(),
+                first_name: "أحمد".to_string(),
+                last_name: "بن يوسف".to_string(),
+                father_name: String::new(),
+                mother_name: String::new(),
+                birth_date: "1990-01-01".to_string(),
+                birth_place: "وهران".to_string(),
+                id_number: "123".to_string(),
+                id_issued_at: String::new(),
+                job: String::new(),
+                nationality: "جزائرية".to_string(),
+                address: String::new(),
+                legal_form: String::new(),
+                legal_name: String::new(),
+                legal_address: String::new(),
+                rc_number: String::new(),
+                rc_date: String::new(),
+                nif: String::new(),
+                capital: 0.0,
+                nae: String::new(),
+                created_at: "2026-03-01T00:00:00Z".to_string(),
+            },
+        )
         .unwrap();
-        conn.execute("INSERT INTO type_acte(id, label_ar) VALUES(1, 'بيع عقار')", []).unwrap();
-        misc::save_office(conn, &misc::OfficeRow {
-            id: 1,
-            name_ar: "مكتب الأستاذ".to_string(),
-            name_fr: "Office du Notaire".to_string(),
-            addr_ar: "الجزائر العاصمة".to_string(),
-            addr_fr: String::new(),
-            wilaya: "الجزائر".to_string(),
-            baladia: "الجزائر الوسطى".to_string(),
-            tasjil_office: "001".to_string(),
-            tel: "021000000".to_string(),
-            fax: String::new(),
-            mail: String::new(),
-            letters_ar: String::new(),
-            letters_fr: String::new(),
-            num_pattern: "{num}/{year}".to_string(),
-            num_pad: 0,
-            allow_duplicate: 0,
-        })
+        conn.execute(
+            "INSERT INTO type_acte(id, label_ar) VALUES(1, 'بيع عقار')",
+            [],
+        )
         .unwrap();
-        let depot_id = depots::create(conn, &depots::DepotRow {
-            id: 0,
-            ref_no: 1,
-            year: 2026,
-            received_at: "2026-03-01".to_string(),
-            party1: "أحمد بن يوسف".to_string(),
-            party2: "محمد".to_string(),
-            phone1: String::new(),
-            phone2: String::new(),
-            type_acte_id: 1,
-            declared_value: 500000.0,
-            priority: 0,
-            assigned_to: String::new(),
-            note: String::new(),
-            complete: 0,
-            signature_at: String::new(),
-            state: "DRAFTED".to_string(),
-            created_at: "2026-03-01T00:00:00Z".to_string(),
-            is_approved: 0,
-            approved_at: String::new(),
-            is_indexed: 0,
-            indexed_at: String::new(),
-            signing_date_rule: String::new(),
-        })
+        misc::save_office(
+            conn,
+            &misc::OfficeRow {
+                id: 1,
+                name_ar: "مكتب الأستاذ".to_string(),
+                name_fr: "Office du Notaire".to_string(),
+                addr_ar: "الجزائر العاصمة".to_string(),
+                addr_fr: String::new(),
+                wilaya: "الجزائر".to_string(),
+                baladia: "الجزائر الوسطى".to_string(),
+                tasjil_office: "001".to_string(),
+                tel: "021000000".to_string(),
+                fax: String::new(),
+                mail: String::new(),
+                letters_ar: String::new(),
+                letters_fr: String::new(),
+                num_pattern: "{num}/{year}".to_string(),
+                num_pad: 0,
+                allow_duplicate: 0,
+            },
+        )
+        .unwrap();
+        let depot_id = depots::create(
+            conn,
+            &depots::DepotRow {
+                id: 0,
+                ref_no: 1,
+                year: 2026,
+                received_at: "2026-03-01".to_string(),
+                party1: "أحمد بن يوسف".to_string(),
+                party2: "محمد".to_string(),
+                phone1: String::new(),
+                phone2: String::new(),
+                type_acte_id: 1,
+                declared_value: 500000.0,
+                priority: 0,
+                assigned_to: String::new(),
+                note: String::new(),
+                complete: 0,
+                signature_at: String::new(),
+                state: "DRAFTED".to_string(),
+                created_at: "2026-03-01T00:00:00Z".to_string(),
+                is_approved: 0,
+                approved_at: String::new(),
+                is_indexed: 0,
+                indexed_at: String::new(),
+                signing_date_rule: String::new(),
+            },
+        )
         .unwrap();
         let draft = drafts::ensure_by_depot(
             conn,
@@ -1237,8 +1402,16 @@ mod tests {
         let acte = actes::by_depot(&conn, depot_id).unwrap().unwrap();
 
         let reg_id = record_registration(
-            &conn, &vault, &wc_root(&base), depot_id, "T-991", "2026-03-10", "مديرية الضرائب",
-            1200.5, "", "local",
+            &conn,
+            &vault,
+            &wc_root(&base),
+            depot_id,
+            "T-991",
+            "2026-03-10",
+            "مديرية الضرائب",
+            1200.5,
+            "",
+            "local",
         )
         .unwrap();
         let regs = misc::integrations_for_acte(&conn, acte.id, Some("registration")).unwrap();
@@ -1247,15 +1420,30 @@ mod tests {
         assert_eq!(regs[0].ref_no, "T-991");
 
         let pub_id = record_publication(
-            &conn, &vault, &wc_root(&base), depot_id, "P-77", "2026-03-12", "المحافظة العقارية",
-            300.0, "ملاحظة", "local",
+            &conn,
+            &vault,
+            &wc_root(&base),
+            depot_id,
+            "P-77",
+            "2026-03-12",
+            "المحافظة العقارية",
+            300.0,
+            "ملاحظة",
+            "local",
         )
         .unwrap();
         assert!(pub_id > reg_id);
 
         let delivery_id = deliver(
-            &conn, &vault, &wc_root(&base), depot_id, "نسخة تنفيذية", "أحمد بن يوسف", "R-1",
-            "استلم بنفسه", "local",
+            &conn,
+            &vault,
+            &wc_root(&base),
+            depot_id,
+            "نسخة تنفيذية",
+            "أحمد بن يوسف",
+            "R-1",
+            "استلم بنفسه",
+            "local",
         )
         .unwrap();
         let delivery = misc::delivery_get(&conn, delivery_id).unwrap().unwrap();
@@ -1317,8 +1505,7 @@ mod tests {
 
         // Tamper with one archived file → hash-mismatch surfaces.
         let manifest_raw = vault.read("archive/2026/0001/manifest.json", None).unwrap();
-        let manifest =
-            matn_storage::json::parse(&String::from_utf8_lossy(&manifest_raw)).unwrap();
+        let manifest = matn_storage::json::parse(&String::from_utf8_lossy(&manifest_raw)).unwrap();
         let first_file = match manifest.get("files") {
             Some(JsonValue::Array(a)) => match a[0].get("file") {
                 Some(JsonValue::String(s)) => s.clone(),
@@ -1332,7 +1519,11 @@ mod tests {
         vault.put(&rel, &payload, None).unwrap();
         let after = verify_archive_for(&conn, &vault, depot_id).unwrap();
         assert!(!after.ok);
-        assert!(after.bad.iter().any(|b| b.reason == "hash-mismatch"), "bad: {:?}", after.bad);
+        assert!(
+            after.bad.iter().any(|b| b.reason == "hash-mismatch"),
+            "bad: {:?}",
+            after.bad
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -1354,7 +1545,15 @@ mod tests {
         assert!(!wide.items[0].at_risk);
 
         record_registration(
-            &conn, &vault, &wc_root(&base), depot_id, "T-1", "2026-03-10", "الضرائب", 0.0, "",
+            &conn,
+            &vault,
+            &wc_root(&base),
+            depot_id,
+            "T-1",
+            "2026-03-10",
+            "الضرائب",
+            0.0,
+            "",
             "local",
         )
         .unwrap();

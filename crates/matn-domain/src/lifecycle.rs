@@ -63,14 +63,22 @@ impl State {
     }
 
     pub fn from_code(code: &str) -> Option<Self> {
-        ORDER.iter().copied().chain(std::iter::once(State::Ready)).find(|s| s.code() == code)
+        ORDER
+            .iter()
+            .copied()
+            .chain(std::iter::once(State::Ready))
+            .find(|s| s.code() == code)
     }
 
     pub fn order_index(self) -> i32 {
         if self == State::Ready {
             return 0;
         }
-        ORDER.iter().position(|s| *s == self).map(|i| i as i32).unwrap_or(-1)
+        ORDER
+            .iter()
+            .position(|s| *s == self)
+            .map(|i| i as i32)
+            .unwrap_or(-1)
     }
 
     pub fn is_terminal(self) -> bool {
@@ -111,13 +119,20 @@ pub struct Actor {
 
 impl Default for Actor {
     fn default() -> Self {
-        Self { username: "owner".to_string(), role: "owner".to_string(), users_enabled: false }
+        Self {
+            username: "owner".to_string(),
+            role: "owner".to_string(),
+            users_enabled: false,
+        }
     }
 }
 
 impl Actor {
     pub fn new(username: impl Into<String>) -> Self {
-        Self { username: username.into(), ..Default::default() }
+        Self {
+            username: username.into(),
+            ..Default::default()
+        }
     }
 
     pub fn can(&self, permission: &str) -> bool {
@@ -148,13 +163,25 @@ pub struct GateResult {
 
 impl GateResult {
     pub fn pass() -> Self {
-        Self { ok: true, reasons: Vec::new(), warnings: Vec::new() }
+        Self {
+            ok: true,
+            reasons: Vec::new(),
+            warnings: Vec::new(),
+        }
     }
     fn fail(reasons: Vec<String>) -> Self {
-        Self { ok: false, reasons, warnings: Vec::new() }
+        Self {
+            ok: false,
+            reasons,
+            warnings: Vec::new(),
+        }
     }
     fn fail_with(reasons: Vec<String>, warnings: Vec<String>) -> Self {
-        Self { ok: false, reasons, warnings }
+        Self {
+            ok: false,
+            reasons,
+            warnings,
+        }
     }
 }
 
@@ -197,16 +224,29 @@ fn docs_complete(ctx: &GateContext) -> GateResult {
     let mut warnings: Vec<String> = Vec::new();
     if !ctx.missing_documents.is_empty() {
         if ctx.docs_enforced {
-            reasons.push(format!("وثائق إلزامية ناقصة قبل الفهرسة: {}", ctx.missing_documents.join(", ")));
+            reasons.push(format!(
+                "وثائق إلزامية ناقصة قبل الفهرسة: {}",
+                ctx.missing_documents.join(", ")
+            ));
         } else {
-            warnings.push(format!("مرفقات غير مرفوعة (اختياري): {}", ctx.missing_documents.join(", ")));
+            warnings.push(format!(
+                "مرفقات غير مرفوعة (اختياري): {}",
+                ctx.missing_documents.join(", ")
+            ));
         }
     }
     if !ctx.attachments_bad.is_empty() {
-        reasons.push(format!("مرفقات مفقودة أو بصمتها مختلفة: {}", ctx.attachments_bad.join(", ")));
+        reasons.push(format!(
+            "مرفقات مفقودة أو بصمتها مختلفة: {}",
+            ctx.attachments_bad.join(", ")
+        ));
     }
     if reasons.is_empty() {
-        GateResult { ok: true, reasons, warnings }
+        GateResult {
+            ok: true,
+            reasons,
+            warnings,
+        }
     } else {
         GateResult::fail_with(reasons, warnings)
     }
@@ -230,23 +270,39 @@ fn draft_complete(ctx: &GateContext) -> GateResult {
         reasons.push("المسوّدة لا تحتوي أي بند (#)".to_string());
     }
     if !ctx.unfilled_variables.is_empty() {
-        reasons.push(format!("متغيرات غير معبّأة: {}", ctx.unfilled_variables.join("، ")));
+        reasons.push(format!(
+            "متغيرات غير معبّأة: {}",
+            ctx.unfilled_variables.join("، ")
+        ));
     }
     if !ctx.typed_errors.is_empty() {
-        reasons.push(format!("قيم لا تطابق نوعها: {}", ctx.typed_errors.join("، ")));
+        reasons.push(format!(
+            "قيم لا تطابق نوعها: {}",
+            ctx.typed_errors.join("، ")
+        ));
     }
     if ctx.preamble_present {
         reasons.push("نص قبل أول بند (#) — يُضاف في القالب".to_string());
     }
     if !ctx.render_unresolved.is_empty() {
-        reasons.push(format!("رموز قالب غير محلولة: {}", ctx.render_unresolved.join("، ")));
+        reasons.push(format!(
+            "رموز قالب غير محلولة: {}",
+            ctx.render_unresolved.join("، ")
+        ));
     }
     if !ctx.render_empty.is_empty() {
-        reasons.push(format!("قيم فارغة في رموز إلزامية: {}", ctx.render_empty.join("، ")));
+        reasons.push(format!(
+            "قيم فارغة في رموز إلزامية: {}",
+            ctx.render_empty.join("، ")
+        ));
     }
     let warnings = ctx.draft_warnings.clone();
     if reasons.is_empty() {
-        GateResult { ok: true, reasons, warnings }
+        GateResult {
+            ok: true,
+            reasons,
+            warnings,
+        }
     } else {
         GateResult::fail_with(reasons, warnings)
     }
@@ -254,7 +310,11 @@ fn draft_complete(ctx: &GateContext) -> GateResult {
 
 fn approvable(ctx: &GateContext) -> GateResult {
     if ctx.revision_attested {
-        let revision_no = if ctx.revision_no == 0 { 1 } else { ctx.revision_no };
+        let revision_no = if ctx.revision_no == 0 {
+            1
+        } else {
+            ctx.revision_no
+        };
         return GateResult::fail(vec![format!(
             "الإصدار {revision_no} معتمَد مسبقًا — افتح إصدارًا جديدًا للتعديل"
         )]);
@@ -266,25 +326,37 @@ fn approvable(ctx: &GateContext) -> GateResult {
         reasons.push("المسوّدة لا تحتوي أي بند (#)".to_string());
     }
     if !ctx.render_unresolved.is_empty() {
-        reasons.push(format!("رموز قالب غير محلولة: {}", ctx.render_unresolved.join("، ")));
+        reasons.push(format!(
+            "رموز قالب غير محلولة: {}",
+            ctx.render_unresolved.join("، ")
+        ));
     }
     if !ctx.render_empty.is_empty() {
-        reasons.push(format!("قيم فارغة في رموز إلزامية: {}", ctx.render_empty.join("، ")));
+        reasons.push(format!(
+            "قيم فارغة في رموز إلزامية: {}",
+            ctx.render_empty.join("، ")
+        ));
     }
     if !ctx.unfilled_variables.is_empty() {
-        reasons.push(format!("متغيرات غير معبّأة: {}", ctx.unfilled_variables.join("، ")));
+        reasons.push(format!(
+            "متغيرات غير معبّأة: {}",
+            ctx.unfilled_variables.join("، ")
+        ));
     }
     if ctx.preamble_present {
         reasons.push("نص قبل أول بند (#) — يُضاف في القالب".to_string());
     }
     if !ctx.typed_errors.is_empty() {
-        reasons.push(format!("قيم لا تطابق نوعها: {}", ctx.typed_errors.join("، ")));
+        reasons.push(format!(
+            "قيم لا تطابق نوعها: {}",
+            ctx.typed_errors.join("، ")
+        ));
     }
     if !ctx.working_copy_verified {
         reasons.push(
-            ctx.working_copy_reason
-                .clone()
-                .unwrap_or_else(|| "يجب تحميل نسخة العمل للمراجعة والمطابقة قبل الاعتماد".to_string()),
+            ctx.working_copy_reason.clone().unwrap_or_else(|| {
+                "يجب تحميل نسخة العمل للمراجعة والمطابقة قبل الاعتماد".to_string()
+            }),
         );
     }
     if reasons.is_empty() {
@@ -320,14 +392,20 @@ fn index_ready(ctx: &GateContext) -> GateResult {
 }
 
 fn exported_ok(ctx: &GateContext) -> GateResult {
-    let revision_no = if ctx.revision_no == 0 { 1 } else { ctx.revision_no };
+    let revision_no = if ctx.revision_no == 0 {
+        1
+    } else {
+        ctx.revision_no
+    };
     if !ctx.is_approved || !ctx.revision_attested {
         return GateResult::fail(vec![format!(
             "الإصدار {revision_no} غير معتمد — لا يمكن التصدير الرسمي قبل اعتماد الإصدار الحالي (REQ-VER-01)"
         )]);
     }
     if !ctx.is_indexed {
-        return GateResult::fail(vec!["يجب فهرسة العقد المعتمد قبل تصدير الوثائق الرسمية".to_string()]);
+        return GateResult::fail(vec![
+            "يجب فهرسة العقد المعتمد قبل تصدير الوثائق الرسمية".to_string()
+        ]);
     }
     if !ctx.generated_ok {
         return GateResult::fail(vec!["لم تُولَّد أي وثيقة رسمية سليمة بعد".to_string()]);
@@ -372,9 +450,17 @@ impl Gate {
             Gate::Approvable => approvable(ctx),
             Gate::IndexReady => index_ready(ctx),
             Gate::ExportedOk => exported_ok(ctx),
-            Gate::RegistrationRef => ref_gate(&ctx.registration_ref, "مرجع التسجيل غير مُدخل (واجهة تكامل)"),
-            Gate::PublicationRef => ref_gate(&ctx.publication_ref, "مرجع الشهر العقاري غير مُدخل (واجهة تكامل)"),
-            Gate::DeliveryRef => ref_gate(&ctx.delivery_ref, "لا يوجد سجل تسليم (واجهة تكامل — بلا بصمة بيومترية)"),
+            Gate::RegistrationRef => {
+                ref_gate(&ctx.registration_ref, "مرجع التسجيل غير مُدخل (واجهة تكامل)")
+            }
+            Gate::PublicationRef => ref_gate(
+                &ctx.publication_ref,
+                "مرجع الشهر العقاري غير مُدخل (واجهة تكامل)",
+            ),
+            Gate::DeliveryRef => ref_gate(
+                &ctx.delivery_ref,
+                "لا يوجد سجل تسليم (واجهة تكامل — بلا بصمة بيومترية)",
+            ),
             Gate::ArchiveRef => ref_gate(&ctx.archive_ref, "لم تُنشأ حزمة أرشيف"),
             Gate::Always => GateResult::pass(),
         }
@@ -399,15 +485,69 @@ pub struct Transition {
 }
 
 pub const TRANSITIONS: [Transition; 9] = [
-    Transition { source: State::Deposit, target: State::Drafted, permission: "draft.edit", gate: Gate::DraftExists, label_ar: "بدء تحرير المسوّدة" },
-    Transition { source: State::Ready, target: State::Drafted, permission: "draft.edit", gate: Gate::DraftExists, label_ar: "بدء تحرير المسوّدة" },
-    Transition { source: State::Drafted, target: State::Approved, permission: "approve", gate: Gate::Approvable, label_ar: "اعتماد النسخة الموقّعة" },
-    Transition { source: State::Approved, target: State::Indexed, permission: "deposit.edit", gate: Gate::IndexReady, label_ar: "فهرسة العقد في السجل" },
-    Transition { source: State::Indexed, target: State::Exported, permission: "export", gate: Gate::ExportedOk, label_ar: "تصدير الوثائق الرسمية" },
-    Transition { source: State::Exported, target: State::Registered, permission: "integrate", gate: Gate::RegistrationRef, label_ar: "تسجيل مرجع التسجيل" },
-    Transition { source: State::Registered, target: State::Published, permission: "integrate", gate: Gate::PublicationRef, label_ar: "تسجيل مرجع الشهر" },
-    Transition { source: State::Published, target: State::Delivered, permission: "deliver", gate: Gate::DeliveryRef, label_ar: "تسجيل التسليم" },
-    Transition { source: State::Delivered, target: State::Archived, permission: "archive", gate: Gate::ArchiveRef, label_ar: "أرشفة حزمة العقد" },
+    Transition {
+        source: State::Deposit,
+        target: State::Drafted,
+        permission: "draft.edit",
+        gate: Gate::DraftExists,
+        label_ar: "بدء تحرير المسوّدة",
+    },
+    Transition {
+        source: State::Ready,
+        target: State::Drafted,
+        permission: "draft.edit",
+        gate: Gate::DraftExists,
+        label_ar: "بدء تحرير المسوّدة",
+    },
+    Transition {
+        source: State::Drafted,
+        target: State::Approved,
+        permission: "approve",
+        gate: Gate::Approvable,
+        label_ar: "اعتماد النسخة الموقّعة",
+    },
+    Transition {
+        source: State::Approved,
+        target: State::Indexed,
+        permission: "deposit.edit",
+        gate: Gate::IndexReady,
+        label_ar: "فهرسة العقد في السجل",
+    },
+    Transition {
+        source: State::Indexed,
+        target: State::Exported,
+        permission: "export",
+        gate: Gate::ExportedOk,
+        label_ar: "تصدير الوثائق الرسمية",
+    },
+    Transition {
+        source: State::Exported,
+        target: State::Registered,
+        permission: "integrate",
+        gate: Gate::RegistrationRef,
+        label_ar: "تسجيل مرجع التسجيل",
+    },
+    Transition {
+        source: State::Registered,
+        target: State::Published,
+        permission: "integrate",
+        gate: Gate::PublicationRef,
+        label_ar: "تسجيل مرجع الشهر",
+    },
+    Transition {
+        source: State::Published,
+        target: State::Delivered,
+        permission: "deliver",
+        gate: Gate::DeliveryRef,
+        label_ar: "تسجيل التسليم",
+    },
+    Transition {
+        source: State::Delivered,
+        target: State::Archived,
+        permission: "archive",
+        gate: Gate::ArchiveRef,
+        label_ar: "أرشفة حزمة العقد",
+    },
 ];
 
 /// Allowed outside linear order: (source, target, gate-name).
@@ -424,16 +564,24 @@ impl Lifecycle {
     }
 
     pub fn next_states(state: State) -> Vec<State> {
-        Self::transitions_from(state).iter().map(|t| t.target).collect()
+        Self::transitions_from(state)
+            .iter()
+            .map(|t| t.target)
+            .collect()
     }
 
     /// Evaluate a transition in a given context — mirrors the reference:
     /// unknown pair → failure (unless a side transition), then permission,
     /// then the gate.
     pub fn evaluate(source: State, target: State, actor: &Actor, ctx: &GateContext) -> GateResult {
-        let found = TRANSITIONS.iter().find(|t| t.source == source && t.target == target);
+        let found = TRANSITIONS
+            .iter()
+            .find(|t| t.source == source && t.target == target);
         let Some(trans) = found else {
-            if SIDE_TRANSITIONS.iter().any(|(s, t, _)| *s == source && *t == target) {
+            if SIDE_TRANSITIONS
+                .iter()
+                .any(|(s, t, _)| *s == source && *t == target)
+            {
                 return GateResult::pass();
             }
             return GateResult::fail(vec![format!(
@@ -504,7 +652,10 @@ mod tests {
     #[test]
     fn indexing_requires_approval() {
         let owner = Actor::default();
-        let mut ctx = GateContext { revision_no: 1, ..Default::default() };
+        let mut ctx = GateContext {
+            revision_no: 1,
+            ..Default::default()
+        };
         // is_approved false ⇒ index_ready fails mentioning approval
         let r = Lifecycle::evaluate(State::Approved, State::Indexed, &owner, &ctx);
         assert!(!r.ok && r.reasons.iter().any(|s| s.contains("اعتماد المسوّدة")));
@@ -538,19 +689,34 @@ mod tests {
     #[test]
     fn role_permissions_single_user_default() {
         assert!(Actor::default().can("approve"));
-        let editor = Actor { username: "e".into(), role: "editor".into(), users_enabled: true };
+        let editor = Actor {
+            username: "e".into(),
+            role: "editor".into(),
+            users_enabled: true,
+        };
         assert!(editor.can("draft.edit"));
         assert!(!editor.can("approve"));
         let ctx = approvable_ctx();
         let r = Lifecycle::evaluate(State::Drafted, State::Approved, &editor, &ctx);
-        assert!(!r.ok && r.reasons.iter().any(|s| s.contains("draft.edit") || s.contains("approve")));
+        assert!(
+            !r.ok
+                && r.reasons
+                    .iter()
+                    .any(|s| s.contains("draft.edit") || s.contains("approve"))
+        );
     }
 
     #[test]
     fn best_next_picks_first_passing() {
         let owner = Actor::default();
         let ctx = approvable_ctx();
-        assert_eq!(Lifecycle::best_next(State::Drafted, &owner, &ctx), Some(State::Approved));
-        assert_eq!(Lifecycle::best_next(State::Deposit, &owner, &GateContext::default()), None);
+        assert_eq!(
+            Lifecycle::best_next(State::Drafted, &owner, &ctx),
+            Some(State::Approved)
+        );
+        assert_eq!(
+            Lifecycle::best_next(State::Deposit, &owner, &GateContext::default()),
+            None
+        );
     }
 }

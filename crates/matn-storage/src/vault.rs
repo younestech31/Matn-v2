@@ -79,7 +79,11 @@ impl Vault {
         let root = root.as_ref().to_path_buf();
         std::fs::create_dir_all(&root).map_err(|e| msg(e.to_string()))?;
         let root_canon = std::fs::canonicalize(&root).map_err(|e| msg(e.to_string()))?;
-        Ok(Vault { root, root_canon, mode })
+        Ok(Vault {
+            root,
+            root_canon,
+            mode,
+        })
     }
 
     pub fn plain(root: impl AsRef<Path>) -> Result<Vault> {
@@ -115,7 +119,10 @@ impl Vault {
             return Err(rejected());
         }
         let segments: Vec<&str> = raw.split('/').collect();
-        if segments.iter().any(|s| s.is_empty() || *s == ".." || *s == ".") {
+        if segments
+            .iter()
+            .any(|s| s.is_empty() || *s == ".." || *s == ".")
+        {
             return Err(rejected());
         }
         let candidate = self.root.join(&raw);
@@ -153,7 +160,9 @@ impl Vault {
         }
         let tmp = path.with_file_name(format!(
             "{}.part",
-            path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+            path.file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default()
         ));
         std::fs::write(&tmp, &sealed).map_err(|e| msg(e.to_string()))?;
         std::fs::rename(&tmp, &path).map_err(|e| msg(e.to_string()))?;
@@ -182,7 +191,9 @@ impl Vault {
         let dek = match &self.mode {
             VaultMode::Plain => return Err(msg("خزنة مشفّرة بلا مفتاح — لا يمكن القراءة")),
             VaultMode::Locked => {
-                return Err(StorageError::Locked("الخزنة مقفلة: أدخل عبارة المرور لفتحها".into()));
+                return Err(StorageError::Locked(
+                    "الخزنة مقفلة: أدخل عبارة المرور لفتحها".into(),
+                ));
             }
             VaultMode::Sealed(dek) => dek,
         };
@@ -192,7 +203,13 @@ impl Vault {
         // Standard AAD = full path. Legacy AADs (top component, then
         // extension) are tried as a migration path and re-sealed.
         let canonical = aad_for(rel_path);
-        let top = rel_path.replace('\\', "/").split('/').next().unwrap_or("").as_bytes().to_vec();
+        let top = rel_path
+            .replace('\\', "/")
+            .split('/')
+            .next()
+            .unwrap_or("")
+            .as_bytes()
+            .to_vec();
         let legacy = Path::new(rel_path)
             .extension()
             .map(|e| e.to_string_lossy().into_owned())
@@ -208,7 +225,9 @@ impl Vault {
                 return Ok(payload);
             }
         }
-        Err(msg(format!("تعذّر فتح {rel_path}: المفتاح أو المسار لا يطابقان (SEC-01)")))
+        Err(msg(format!(
+            "تعذّر فتح {rel_path}: المفتاح أو المسار لا يطابقان (SEC-01)"
+        )))
     }
 
     fn walk_files(&self) -> Result<Vec<PathBuf>> {
@@ -342,8 +361,12 @@ mod tests {
         assert_eq!(stored.bytes, 5);
         assert_eq!(stored.sha256, matn_domain::sha256_hex(b"hello"));
         assert_eq!(stored.uuid.len(), 32);
-        assert!(matn_domain::vault_names::generated_name_is_opaque(&stored.rel_path));
-        assert!(stored.rel_path.starts_with(&format!("docx/{}/", &stored.uuid[..2])));
+        assert!(matn_domain::vault_names::generated_name_is_opaque(
+            &stored.rel_path
+        ));
+        assert!(stored
+            .rel_path
+            .starts_with(&format!("docx/{}/", &stored.uuid[..2])));
         assert_eq!(vault.read(&stored.rel_path, None).unwrap(), b"hello");
 
         let usage = vault.usage().unwrap();
@@ -363,9 +386,20 @@ mod tests {
     fn traversal_rejected() {
         let root = test_root("escape");
         let vault = Vault::plain(&root).unwrap();
-        for bad in ["../escape", "/abs/path", "a//b", "a/./b", "..\\win", "", "a/../b"] {
+        for bad in [
+            "../escape",
+            "/abs/path",
+            "a//b",
+            "a/./b",
+            "..\\win",
+            "",
+            "a/../b",
+        ] {
             assert!(vault.path(bad).is_err(), "path {bad:?} must be rejected");
-            assert!(vault.put(bad, b"x", None).is_err(), "put {bad:?} must be rejected");
+            assert!(
+                vault.put(bad, b"x", None).is_err(),
+                "put {bad:?} must be rejected"
+            );
         }
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -377,7 +411,10 @@ mod tests {
         let vault = Vault::sealed(&root, dek.clone()).unwrap();
         let stored = vault.store("عقد سري".as_bytes(), "docx", None).unwrap();
         assert!(vault.encrypted_on_disk(&stored.rel_path).unwrap());
-        assert_eq!(vault.read(&stored.rel_path, None).unwrap(), "عقد سري".as_bytes());
+        assert_eq!(
+            vault.read(&stored.rel_path, None).unwrap(),
+            "عقد سري".as_bytes()
+        );
         let inv = vault.inventory().unwrap();
         assert!(inv.encrypted);
         assert!(inv.plaintext.is_empty());
@@ -392,7 +429,10 @@ mod tests {
         let moved_path = vault.path(moved_rel).unwrap();
         std::fs::create_dir_all(moved_path.parent().unwrap()).unwrap();
         std::fs::write(&moved_path, &bytes).unwrap();
-        assert!(vault.read(moved_rel, None).is_err(), "relocated sealed file must not open");
+        assert!(
+            vault.read(moved_rel, None).is_err(),
+            "relocated sealed file must not open"
+        );
 
         // Plain vault cannot read sealed content.
         let plain = Vault::plain(&root).unwrap();
@@ -406,7 +446,10 @@ mod tests {
         let vault = Vault::locked(&root).unwrap();
         let err = vault.put("docs/ab/x.docs", b"x", None).unwrap_err();
         assert!(matches!(err, StorageError::Locked(_)), "got {err:?}");
-        assert!(!root.join("docs/ab/x.docs").exists(), "no orphan file may be created");
+        assert!(
+            !root.join("docs/ab/x.docs").exists(),
+            "no orphan file may be created"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -425,7 +468,10 @@ mod tests {
         assert_eq!(vault.read(rel, None).unwrap(), "قديم".as_bytes());
         // Re-sealed under the canonical path AAD during read.
         let after = std::fs::read(&path).unwrap();
-        assert_eq!(crate::crypto::open_sealed(&dek, &after, &aad_for(rel)).unwrap(), "قديم".as_bytes());
+        assert_eq!(
+            crate::crypto::open_sealed(&dek, &after, &aad_for(rel)).unwrap(),
+            "قديم".as_bytes()
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -438,7 +484,11 @@ mod tests {
 
         let sealed_vault = Vault::sealed(&root, dek.clone()).unwrap();
         assert_eq!(sealed_vault.reencrypt_all().unwrap(), 1);
-        assert_eq!(sealed_vault.reencrypt_all().unwrap(), 0, "second pass is a no-op");
+        assert_eq!(
+            sealed_vault.reencrypt_all().unwrap(),
+            0,
+            "second pass is a no-op"
+        );
         assert_eq!(sealed_vault.read("docs/ab/a.docs", None).unwrap(), b"one");
 
         let locked = Vault::locked(&root).unwrap();

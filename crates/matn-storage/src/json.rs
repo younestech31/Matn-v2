@@ -134,7 +134,10 @@ impl Parser {
             }
         }
         let token: String = self.chars[start..self.pos].iter().collect();
-        token.parse::<f64>().map(JsonValue::Number).map_err(|_| format!("bad number '{token}'"))
+        token
+            .parse::<f64>()
+            .map(JsonValue::Number)
+            .map_err(|_| format!("bad number '{token}'"))
     }
     fn parse_hex4(&mut self) -> Result<u32, String> {
         let mut v: u32 = 0;
@@ -163,7 +166,10 @@ impl Parser {
                     Some('t') => out.push('\t'),
                     Some('u') => {
                         let hi = self.parse_hex4()?;
-                        if (0xD800..0xDC00).contains(&hi) && self.chars.get(self.pos) == Some(&'\\') && self.chars.get(self.pos + 1) == Some(&'u') {
+                        if (0xD800..0xDC00).contains(&hi)
+                            && self.chars.get(self.pos) == Some(&'\\')
+                            && self.chars.get(self.pos + 1) == Some(&'u')
+                        {
                             self.pos += 2;
                             let lo = self.parse_hex4()?;
                             if (0xDC00..0xE000).contains(&lo) {
@@ -226,7 +232,10 @@ impl Parser {
 }
 
 pub fn parse(text: &str) -> Result<JsonValue, String> {
-    let mut p = Parser { chars: text.chars().collect(), pos: 0 };
+    let mut p = Parser {
+        chars: text.chars().collect(),
+        pos: 0,
+    };
     let value = p.parse_value()?;
     p.skip_ws();
     if p.pos != p.chars.len() {
@@ -365,11 +374,17 @@ mod tests {
     fn golden_shapes() {
         roundtrip("null", "null");
         roundtrip("true", "true");
-        roundtrip("{\"a\":1,\"b\":[1,2.5,\"x\"],\"c\":null}", "{\"a\":1,\"b\":[1,2.5,\"x\"],\"c\":null}");
+        roundtrip(
+            "{\"a\":1,\"b\":[1,2.5,\"x\"],\"c\":null}",
+            "{\"a\":1,\"b\":[1,2.5,\"x\"],\"c\":null}",
+        );
         roundtrip("  { \"k\" : \"سطر\\nجديد\" } ", "{\"k\":\"سطر\\nجديد\"}");
         roundtrip("-12.5e2", "-1250");
         roundtrip("\"\\u0633\\u0644\\u0627\\u0645\"", "\"سلام\"");
-        assert_eq!(parse("{\"n\": 42}").unwrap().get("n").unwrap().as_i64(), Some(42));
+        assert_eq!(
+            parse("{\"n\": 42}").unwrap().get("n").unwrap().as_i64(),
+            Some(42)
+        );
         assert!(parse("{bad").is_err());
         assert!(parse("[1,").is_err());
         assert!(parse("01").is_err());

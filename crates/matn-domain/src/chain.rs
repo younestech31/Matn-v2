@@ -40,16 +40,37 @@ pub struct NumberingHead {
     pub acts: i64,
 }
 
-pub fn chain_payload(prev: &str, year: i64, num: i64, bis: i64, act_date: &str, repertoire: &str) -> String {
+pub fn chain_payload(
+    prev: &str,
+    year: i64,
+    num: i64,
+    bis: i64,
+    act_date: &str,
+    repertoire: &str,
+) -> String {
     format!("{prev}|{year}|{num}|{bis}|{act_date}|{repertoire}")
 }
 
-pub fn chain_digest(prev: &str, year: i64, num: i64, bis: i64, act_date: &str, repertoire: &str) -> String {
+pub fn chain_digest(
+    prev: &str,
+    year: i64,
+    num: i64,
+    bis: i64,
+    act_date: &str,
+    repertoire: &str,
+) -> String {
     sha256_hex(chain_payload(prev, year, num, bis, act_date, repertoire).as_bytes())
 }
 
 /// Seal the next deed after `tip` (`None` = genesis). Returns (seq, digest).
-pub fn seal_next(tip: Option<&ChainedActe>, year: i64, num: i64, bis: i64, act_date: &str, repertoire: &str) -> (i64, String, String) {
+pub fn seal_next(
+    tip: Option<&ChainedActe>,
+    year: i64,
+    num: i64,
+    bis: i64,
+    act_date: &str,
+    repertoire: &str,
+) -> (i64, String, String) {
     let (prev, seq) = match tip {
         Some(t) => (t.chain_hash.clone(), t.chain_seq + 1),
         None => (GENESIS.to_string(), 1),
@@ -101,12 +122,27 @@ pub fn verify_numbering_chain(
     let mut prev_hash = GENESIS.to_string();
     let mut expected_seq: i64 = 1;
     for row in chained {
-        let recomputed = chain_digest(&row.chain_prev, row.year, row.num, row.bis, &row.act_date, &row.repertoire);
+        let recomputed = chain_digest(
+            &row.chain_prev,
+            row.year,
+            row.num,
+            row.bis,
+            &row.act_date,
+            &row.repertoire,
+        );
         if row.chain_prev != prev_hash {
-            breaks.push(ChainBreak { kind: "prev-link-mismatch".into(), acte_id: row.id, detail: row.repertoire.clone() });
+            breaks.push(ChainBreak {
+                kind: "prev-link-mismatch".into(),
+                acte_id: row.id,
+                detail: row.repertoire.clone(),
+            });
         }
         if recomputed != row.chain_hash {
-            breaks.push(ChainBreak { kind: "hash-mismatch".into(), acte_id: row.id, detail: row.repertoire.clone() });
+            breaks.push(ChainBreak {
+                kind: "hash-mismatch".into(),
+                acte_id: row.id,
+                detail: row.repertoire.clone(),
+            });
         }
         if row.chain_seq != expected_seq {
             breaks.push(ChainBreak {
@@ -131,7 +167,10 @@ pub fn verify_numbering_chain(
         if let Some(max) = sorted.iter().max() {
             let missing: Vec<i64> = (1..=*max).filter(|n| !sorted.contains(n)).collect();
             if !missing.is_empty() {
-                gaps.push(NumberingGap { year: *year, missing });
+                gaps.push(NumberingGap {
+                    year: *year,
+                    missing,
+                });
             }
         }
     }
@@ -142,7 +181,9 @@ pub fn verify_numbering_chain(
         let actual_acts = acts.len() as i64;
         let actual_max = acts.iter().map(|r| r.chain_seq).max().unwrap_or(0);
         let tail = acts.iter().find(|r| r.chain_seq == head.last_seq);
-        let head_hash_ok = tail.map(|t| t.chain_hash == head.last_hash).unwrap_or(false);
+        let head_hash_ok = tail
+            .map(|t| t.chain_hash == head.last_hash)
+            .unwrap_or(false);
         head_reports.push(HeadReport {
             year: head.year,
             expected_acts: head.acts,
@@ -155,14 +196,20 @@ pub fn verify_numbering_chain(
             breaks.push(ChainBreak {
                 kind: "head-act-count-mismatch".into(),
                 acte_id: 0,
-                detail: format!("year {}: expected {}, found {}", head.year, head.acts, actual_acts),
+                detail: format!(
+                    "year {}: expected {}, found {}",
+                    head.year, head.acts, actual_acts
+                ),
             });
         }
         if actual_max != head.last_seq {
             breaks.push(ChainBreak {
                 kind: "head-seq-truncated".into(),
                 acte_id: 0,
-                detail: format!("year {}: expected {}, found {}", head.year, head.last_seq, actual_max),
+                detail: format!(
+                    "year {}: expected {}, found {}",
+                    head.year, head.last_seq, actual_max
+                ),
             });
         } else if !head_hash_ok {
             breaks.push(ChainBreak {
@@ -173,7 +220,13 @@ pub fn verify_numbering_chain(
         }
     }
 
-    ChainVerification { ok: breaks.is_empty() && gaps.is_empty(), chained: chained.len(), breaks, gaps, heads: head_reports }
+    ChainVerification {
+        ok: breaks.is_empty() && gaps.is_empty(),
+        chained: chained.len(),
+        breaks,
+        gaps,
+        heads: head_reports,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -194,12 +247,32 @@ pub struct AuditEntry {
     pub entry_hash: String,
 }
 
-pub fn audit_payload(prev: &str, at: &str, actor: &str, action: &str, entity: &str, entity_id: &str, detail: &str, req_ref: &str) -> String {
+pub fn audit_payload(
+    prev: &str,
+    at: &str,
+    actor: &str,
+    action: &str,
+    entity: &str,
+    entity_id: &str,
+    detail: &str,
+    req_ref: &str,
+) -> String {
     format!("{prev}|{at}|{actor}|{action}|{entity}|{entity_id}|{detail}|{req_ref}")
 }
 
-pub fn audit_entry_hash(prev: &str, at: &str, actor: &str, action: &str, entity: &str, entity_id: &str, detail: &str, req_ref: &str) -> String {
-    sha256_hex(audit_payload(prev, at, actor, action, entity, entity_id, detail, req_ref).as_bytes())
+pub fn audit_entry_hash(
+    prev: &str,
+    at: &str,
+    actor: &str,
+    action: &str,
+    entity: &str,
+    entity_id: &str,
+    detail: &str,
+    req_ref: &str,
+) -> String {
+    sha256_hex(
+        audit_payload(prev, at, actor, action, entity, entity_id, detail, req_ref).as_bytes(),
+    )
 }
 
 /// Mirrors `AuditRepo.verify_chain` messages exactly. Entries in id order;
@@ -207,7 +280,16 @@ pub fn audit_entry_hash(prev: &str, at: &str, actor: &str, action: &str, entity:
 pub fn verify_audit_chain(entries: &[AuditEntry]) -> (bool, String) {
     let mut prev = GENESIS.to_string();
     for row in entries {
-        let recomputed = audit_entry_hash(&prev, &row.at, &row.actor, &row.action, &row.entity, &row.entity_id, &row.detail, &row.req_ref);
+        let recomputed = audit_entry_hash(
+            &prev,
+            &row.at,
+            &row.actor,
+            &row.action,
+            &row.entity,
+            &row.entity_id,
+            &row.detail,
+            &row.req_ref,
+        );
         if recomputed != row.entry_hash {
             return (false, format!("broken chain at id={}", row.id));
         }
@@ -246,7 +328,16 @@ mod tests {
             "5083ea1ec321cb8bcc85ca3a13d986e1aaa413754c01aee1a312c5415a88312a"
         );
         assert_eq!(
-            audit_entry_hash("GENESIS", "2026-01-01T00:00:00+00:00", "local", "state.transition", "depot", "7", "DRAFTED", "REQ-STATE-01"),
+            audit_entry_hash(
+                "GENESIS",
+                "2026-01-01T00:00:00+00:00",
+                "local",
+                "state.transition",
+                "depot",
+                "7",
+                "DRAFTED",
+                "REQ-STATE-01"
+            ),
             "b82d62ac91b290ac52807b59d970276d1d07826a36cd235a040b16855a8ed0b1"
         );
     }
@@ -255,7 +346,12 @@ mod tests {
     fn chain_verifies_and_detects_tampering() {
         let a1 = seal(1, "GENESIS", 1, 2026, 1);
         let a2 = seal(2, &a1.chain_hash.clone(), 2, 2026, 2);
-        let heads = vec![NumberingHead { year: 2026, last_seq: 2, last_hash: a2.chain_hash.clone(), acts: 2 }];
+        let heads = vec![NumberingHead {
+            year: 2026,
+            last_seq: 2,
+            last_hash: a2.chain_hash.clone(),
+            acts: 2,
+        }];
         let v = verify_numbering_chain(&[a1.clone(), a2.clone()], &[(2026, 1), (2026, 2)], &heads);
         assert!(v.ok, "{v:?}");
 
@@ -273,7 +369,16 @@ mod tests {
 
     #[test]
     fn audit_chain_roundtrip() {
-        let h1 = audit_entry_hash("GENESIS", "2026-01-01T00:00:00+00:00", "local", "state.transition", "depot", "7", "DRAFTED", "REQ-STATE-01");
+        let h1 = audit_entry_hash(
+            "GENESIS",
+            "2026-01-01T00:00:00+00:00",
+            "local",
+            "state.transition",
+            "depot",
+            "7",
+            "DRAFTED",
+            "REQ-STATE-01",
+        );
         let e1 = AuditEntry {
             id: 1,
             at: "2026-01-01T00:00:00+00:00".into(),
@@ -286,7 +391,16 @@ mod tests {
             prev_hash: "GENESIS".into(),
             entry_hash: h1.clone(),
         };
-        let h2 = audit_entry_hash(&h1, "2026-01-02T00:00:00+00:00", "local", "acte.attest", "depot", "7", "ATT-2026-0001", "REQ-VER-01");
+        let h2 = audit_entry_hash(
+            &h1,
+            "2026-01-02T00:00:00+00:00",
+            "local",
+            "acte.attest",
+            "depot",
+            "7",
+            "ATT-2026-0001",
+            "REQ-VER-01",
+        );
         let e2 = AuditEntry {
             id: 2,
             at: "2026-01-02T00:00:00+00:00".into(),
@@ -299,7 +413,10 @@ mod tests {
             prev_hash: h1,
             entry_hash: h2,
         };
-        assert_eq!(verify_audit_chain(&[e1.clone(), e2.clone()]), (true, "ok".to_string()));
+        assert_eq!(
+            verify_audit_chain(&[e1.clone(), e2.clone()]),
+            (true, "ok".to_string())
+        );
         let mut bad = e2;
         bad.detail = "معدَّل".into();
         assert_eq!(verify_audit_chain(&[e1, bad]).0, false);

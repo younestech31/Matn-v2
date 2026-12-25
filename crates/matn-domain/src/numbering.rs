@@ -86,7 +86,12 @@ fn collapse_whitespace_runs(text: &str) -> String {
 
 fn replace_first(text: &str, needle: &str, replacement: &str) -> String {
     match text.find(needle) {
-        Some(pos) => format!("{}{}{}", &text[..pos], replacement, &text[pos + needle.len()..]),
+        Some(pos) => format!(
+            "{}{}{}",
+            &text[..pos],
+            replacement,
+            &text[pos + needle.len()..]
+        ),
         None => text.to_string(),
     }
 }
@@ -94,7 +99,11 @@ fn replace_first(text: &str, needle: &str, replacement: &str) -> String {
 impl Numbering {
     pub fn validate(&self) -> Result<()> {
         let found = placeholders_in(&self.pattern);
-        let unknown: Vec<String> = found.iter().filter(|p| !PLACEHOLDERS.contains(&p.as_str())).cloned().collect();
+        let unknown: Vec<String> = found
+            .iter()
+            .filter(|p| !PLACEHOLDERS.contains(&p.as_str()))
+            .cloned()
+            .collect();
         if !unknown.is_empty() {
             return err(format!("unknown placeholders: {unknown:?}"));
         }
@@ -114,14 +123,26 @@ impl Numbering {
         } else {
             digits
         };
-        if num < 0 { format!("-{padded}") } else { padded }
+        if num < 0 {
+            format!("-{padded}")
+        } else {
+            padded
+        }
     }
 
     pub fn format(&self, num: i64, year: i64, bis: i64, french: bool) -> Result<String> {
         self.validate()?;
-        let letters = if french { &self.letters_fr } else { &self.letters_ar };
+        let letters = if french {
+            &self.letters_fr
+        } else {
+            &self.letters_ar
+        };
         let number = self.padded_num(num);
-        let letters_fr = if self.letters_fr.is_empty() { letters.as_str() } else { self.letters_fr.as_str() };
+        let letters_fr = if self.letters_fr.is_empty() {
+            letters.as_str()
+        } else {
+            self.letters_fr.as_str()
+        };
         let mut text = self.pattern.clone();
         text = text.replace("{num}", &number);
         text = text.replace("{year}", &year.to_string());
@@ -193,17 +214,42 @@ mod tests {
         assert_eq!(std.format(980, 2026, 0, false).unwrap(), "980/2026");
         assert_eq!(std.format(764, 2026, 1, false).unwrap(), "764 مكرر/2026");
 
-        let triple = Numbering { pattern: PATTERN_TRIPLE.into(), letters_ar: "ج م ص".into(), letters_fr: "TEL".into(), ..Default::default() };
-        assert_eq!(triple.format(980, 2026, 0, false).unwrap(), "980/ج م ص/2026");
+        let triple = Numbering {
+            pattern: PATTERN_TRIPLE.into(),
+            letters_ar: "ج م ص".into(),
+            letters_fr: "TEL".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            triple.format(980, 2026, 0, false).unwrap(),
+            "980/ج م ص/2026"
+        );
         assert_eq!(triple.format(980, 2026, 0, true).unwrap(), "980/TEL/2026");
 
-        let dashed = Numbering { pattern: PATTERN_DASHED.into(), letters_ar: "ج م ص".into(), ..Default::default() };
-        assert_eq!(dashed.format(980, 2026, 0, false).unwrap(), "980 - ج م ص - 2026");
+        let dashed = Numbering {
+            pattern: PATTERN_DASHED.into(),
+            letters_ar: "ج م ص".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            dashed.format(980, 2026, 0, false).unwrap(),
+            "980 - ج م ص - 2026"
+        );
 
-        let reversed = Numbering { pattern: PATTERN_REVERSED.into(), letters_ar: "ج م ص".into(), ..Default::default() };
-        assert_eq!(reversed.format(980, 2026, 0, false).unwrap(), "2026/ج م ص/980");
+        let reversed = Numbering {
+            pattern: PATTERN_REVERSED.into(),
+            letters_ar: "ج م ص".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            reversed.format(980, 2026, 0, false).unwrap(),
+            "2026/ج م ص/980"
+        );
 
-        let padded = Numbering { pad: 4, ..Default::default() };
+        let padded = Numbering {
+            pad: 4,
+            ..Default::default()
+        };
         assert_eq!(padded.format(7, 2026, 0, false).unwrap(), "0007/2026");
 
         let mut bad = Numbering::default();
@@ -211,7 +257,10 @@ mod tests {
         assert!(bad.format(1, 2026, 0, false).is_err());
         bad.pattern = "{year}".into();
         assert!(bad.format(1, 2026, 0, false).is_err());
-        let bad_pad = Numbering { pad: 7, ..Default::default() };
+        let bad_pad = Numbering {
+            pad: 7,
+            ..Default::default()
+        };
         assert!(bad_pad.format(1, 2026, 0, false).is_err());
     }
 
@@ -221,8 +270,14 @@ mod tests {
         let exists = |year: i64, num: i64, bis: i64| year == 2026 && num == 5 && bis == 0;
         assert_eq!(assign(exists, 2026, &numbering, None, 0).unwrap(), (1, 0));
         assert!(assign(exists, 2026, &numbering, Some(5), 0).is_err());
-        let dup_ok = Numbering { allow_duplicate: true, ..Default::default() };
+        let dup_ok = Numbering {
+            allow_duplicate: true,
+            ..Default::default()
+        };
         assert_eq!(assign(exists, 2026, &dup_ok, Some(5), 0).unwrap(), (5, 1));
-        assert_eq!(assign(exists, 2026, &numbering, Some(9), 0).unwrap(), (9, 0));
+        assert_eq!(
+            assign(exists, 2026, &numbering, Some(9), 0).unwrap(),
+            (9, 0)
+        );
     }
 }

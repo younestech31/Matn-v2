@@ -19,7 +19,11 @@ pub const STATUS_LABELS: [(&str, &str); 4] = [
 ];
 
 pub fn status_label(status: &str) -> &'static str {
-    STATUS_LABELS.iter().find(|(s, _)| *s == status).map(|(_, l)| *l).unwrap_or("")
+    STATUS_LABELS
+        .iter()
+        .find(|(s, _)| *s == status)
+        .map(|(_, l)| *l)
+        .unwrap_or("")
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,7 +37,13 @@ pub struct LimitEntry {
 
 /// The 15 declared limits, in reference order.
 pub fn limits_catalogue() -> Vec<LimitEntry> {
-    let e = |key, title, status, today, remains| LimitEntry { key, title, status, today, remains };
+    let e = |key, title, status, today, remains| LimitEntry {
+        key,
+        title,
+        status,
+        today,
+        remains,
+    };
     vec![
         e("ocr", "قراءة الوثائق الممسوحة (OCR)", STATUS_NOT_SUPPORTED,
           "المرفقات تُحفظ كما هي ببصمتها وتُفتح للعرض فقط؛ لا استخراج نص منها.",
@@ -98,7 +108,10 @@ pub fn limits_as_markdown() -> String {
     let mut lines: Vec<String> = vec![
         "# حدود النظام المعلنة".into(),
         String::new(),
-        format!("إصدار الوثيقة: **{DOC_VERSION}** · البنود: **{}**", rows.len()),
+        format!(
+            "إصدار الوثيقة: **{DOC_VERSION}** · البنود: **{}**",
+            rows.len()
+        ),
         String::new(),
         "هذا الملف **مُولَّد** من `core/ce/limits.py` ويُختبر تطابقه؛ لا تُحرّره يدويًا.".into(),
         String::new(),

@@ -62,7 +62,11 @@ fn json_string(text: &str) -> String {
 /// never reach them.
 fn python_float_json(v: f64) -> String {
     if v == 0.0 {
-        return if v.is_sign_negative() { "-0.0".into() } else { "0.0".into() };
+        return if v.is_sign_negative() {
+            "-0.0".into()
+        } else {
+            "0.0".into()
+        };
     }
     if v.fract() == 0.0 && v.abs() < 1e16 {
         return format!("{v:.1}");
@@ -77,7 +81,10 @@ pub fn canonical_fingerprint_json(input: &DraftFingerprintInput) -> String {
 
     // "depot" (keys sorted: declared_value, party1, party2, type_acte_id)
     out.push_str("\"depot\":{");
-    out.push_str(&format!("\"declared_value\":{},", python_float_json(input.declared_value)));
+    out.push_str(&format!(
+        "\"declared_value\":{},",
+        python_float_json(input.declared_value)
+    ));
     out.push_str(&format!("\"party1\":{},", json_string(&input.party1)));
     out.push_str(&format!("\"party2\":{},", json_string(&input.party2)));
     match input.type_acte_id {
@@ -90,7 +97,13 @@ pub fn canonical_fingerprint_json(input: &DraftFingerprintInput) -> String {
     let mut exclusions = input.exclusions.clone();
     exclusions.sort();
     out.push_str("\"exclusions\":[");
-    out.push_str(&exclusions.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(","));
+    out.push_str(
+        &exclusions
+            .iter()
+            .map(|n| n.to_string())
+            .collect::<Vec<_>>()
+            .join(","),
+    );
     out.push_str("],");
 
     // "markdown"
@@ -113,7 +126,10 @@ pub fn canonical_fingerprint_json(input: &DraftFingerprintInput) -> String {
     out.push_str(&format!("\"revision_no\":{},", input.revision_no));
 
     // "signing_date_rule"
-    out.push_str(&format!("\"signing_date_rule\":{},", json_string(&input.signing_date_rule)));
+    out.push_str(&format!(
+        "\"signing_date_rule\":{},",
+        json_string(&input.signing_date_rule)
+    ));
 
     // "signing_dates" (keys sorted: is_designated, party_label, seq, signed_at)
     out.push_str("\"signing_dates\":[");
@@ -166,7 +182,11 @@ mod tests {
         DraftFingerprintInput {
             revision_no: 1,
             markdown: "# بند\nالثمن [الثمن|amount_letters]".into(),
-            variables: vec![FingerprintVariable { name: "الثمن".into(), vtype: "amount".into(), value: "1,5".into() }],
+            variables: vec![FingerprintVariable {
+                name: "الثمن".into(),
+                vtype: "amount".into(),
+                value: "1,5".into(),
+            }],
             exclusions: vec![],
             signing_dates: vec![SigningDateEntry {
                 seq: 1,
@@ -209,7 +229,11 @@ mod tests {
         assert_eq!(python_float_json(-12.0), "-12.0");
         // Variable order in input does not matter (sorted by name).
         let mut a = sample();
-        a.variables.push(FingerprintVariable { name: "أ".into(), vtype: "text".into(), value: "x".into() });
+        a.variables.push(FingerprintVariable {
+            name: "أ".into(),
+            vtype: "text".into(),
+            value: "x".into(),
+        });
         let mut b = a.clone();
         b.variables.reverse();
         assert_eq!(draft_fingerprint(&a), draft_fingerprint(&b));

@@ -70,7 +70,9 @@ fn person_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<PersonRow> {
 impl PersonRow {
     /// Display full name: «first last», falling back to the legal name.
     pub fn full_name(&self) -> String {
-        let full = format!("{} {}", self.first_name, self.last_name).trim().to_string();
+        let full = format!("{} {}", self.first_name, self.last_name)
+            .trim()
+            .to_string();
         if full.is_empty() {
             self.legal_name.clone()
         } else {
@@ -81,7 +83,11 @@ impl PersonRow {
 
 pub fn get(conn: &Connection, id: i64) -> Result<Option<PersonRow>> {
     Ok(conn
-        .query_row(&format!("SELECT {PERSON_COLS} FROM person WHERE id = ?1"), params![id], person_from)
+        .query_row(
+            &format!("SELECT {PERSON_COLS} FROM person WHERE id = ?1"),
+            params![id],
+            person_from,
+        )
         .optional()?)
 }
 
@@ -103,7 +109,9 @@ pub fn create(conn: &Connection, p: &PersonRow) -> Result<i64> {
 
 pub fn all(conn: &Connection) -> Result<Vec<PersonRow>> {
     let mut stmt = conn.prepare(&format!("SELECT {PERSON_COLS} FROM person ORDER BY id"))?;
-    let rows = stmt.query_map([], person_from)?.collect::<std::result::Result<Vec<_>, _>>()?;
+    let rows = stmt
+        .query_map([], person_from)?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(rows)
 }
 
@@ -149,7 +157,8 @@ pub struct VehicleRow {
     pub owner_person_id: Option<i64>,
 }
 
-const VEHICLE_COLS: &str = "id, plate, kind, category, model, serial, seats, power, energy, first_use, owner_person_id";
+const VEHICLE_COLS: &str =
+    "id, plate, kind, category, model, serial, seats, power, energy, first_use, owner_person_id";
 
 fn vehicle_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<VehicleRow> {
     Ok(VehicleRow {
@@ -169,7 +178,11 @@ fn vehicle_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<VehicleRow> {
 
 pub fn vehicle_get(conn: &Connection, id: i64) -> Result<Option<VehicleRow>> {
     Ok(conn
-        .query_row(&format!("SELECT {VEHICLE_COLS} FROM vehicle WHERE id = ?1"), params![id], vehicle_from)
+        .query_row(
+            &format!("SELECT {VEHICLE_COLS} FROM vehicle WHERE id = ?1"),
+            params![id],
+            vehicle_from,
+        )
         .optional()?)
 }
 
@@ -189,7 +202,9 @@ pub fn vehicles_for_owner(conn: &Connection, owner_person_id: i64) -> Result<Vec
     let mut stmt = conn.prepare(&format!(
         "SELECT {VEHICLE_COLS} FROM vehicle WHERE owner_person_id = ?1 ORDER BY id"
     ))?;
-    let rows = stmt.query_map(params![owner_person_id], vehicle_from)?.collect::<std::result::Result<Vec<_>, _>>()?;
+    let rows = stmt
+        .query_map(params![owner_person_id], vehicle_from)?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(rows)
 }
 
@@ -241,11 +256,23 @@ mod tests {
         assert_eq!(get(&conn, p2).unwrap().unwrap().full_name(), "مؤسسة النور");
 
         // Whitespace-normalized exact match.
-        assert_eq!(find_by_full_name(&conn, "  أحمد   بن يوسف ").unwrap().unwrap().id, p1);
-        assert_eq!(find_by_full_name(&conn, "مؤسسة النور").unwrap().unwrap().id, p2);
+        assert_eq!(
+            find_by_full_name(&conn, "  أحمد   بن يوسف ")
+                .unwrap()
+                .unwrap()
+                .id,
+            p1
+        );
+        assert_eq!(
+            find_by_full_name(&conn, "مؤسسة النور").unwrap().unwrap().id,
+            p2
+        );
         assert!(find_by_full_name(&conn, "غير موجود").unwrap().is_none());
 
-        assert_eq!(find_by_name(&conn, "أحمد", "بن يوسف").unwrap().unwrap().id, p1);
+        assert_eq!(
+            find_by_name(&conn, "أحمد", "بن يوسف").unwrap().unwrap().id,
+            p1
+        );
         assert!(find_by_name(&conn, "أحمد", "آخر").unwrap().is_none());
         assert_eq!(all(&conn).unwrap().len(), 2);
 

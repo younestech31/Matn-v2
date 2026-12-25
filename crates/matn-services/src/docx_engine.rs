@@ -39,7 +39,10 @@ pub struct ClauseText {
 
 impl From<&matn_authoring::ClauseOut> for ClauseText {
     fn from(c: &matn_authoring::ClauseOut) -> Self {
-        ClauseText { title: c.title.clone(), body: c.body.clone() }
+        ClauseText {
+            title: c.title.clone(),
+            body: c.body.clone(),
+        }
     }
 }
 
@@ -73,36 +76,54 @@ pub struct Element {
 }
 
 impl Element {
-pub(crate) fn new(uri: &str, local: &str, prefix: &str) -> Self {
+    pub(crate) fn new(uri: &str, local: &str, prefix: &str) -> Self {
         Element {
-            name: XmlName { uri: uri.to_string(), local: local.to_string() },
+            name: XmlName {
+                uri: uri.to_string(),
+                local: local.to_string(),
+            },
             prefix: prefix.to_string(),
             attrs: Vec::new(),
             decls: Vec::new(),
             children: Vec::new(),
         }
     }
-pub(crate) fn w(local: &str) -> Self {
+    pub(crate) fn w(local: &str) -> Self {
         Element::new(W_NS, local, "w")
     }
-pub(crate) fn is_w(&self, local: &str) -> bool {
+    pub(crate) fn is_w(&self, local: &str) -> bool {
         self.name.uri == W_NS && self.name.local == local
     }
-pub(crate) fn get_attr(&self, uri: &str, local: &str) -> Option<&str> {
-        self.attrs.iter().find(|(n, _, _)| n.uri == uri && n.local == local).map(|(_, _, v)| v.as_str())
+    pub(crate) fn get_attr(&self, uri: &str, local: &str) -> Option<&str> {
+        self.attrs
+            .iter()
+            .find(|(n, _, _)| n.uri == uri && n.local == local)
+            .map(|(_, _, v)| v.as_str())
     }
-pub(crate) fn set_attr(&mut self, uri: &str, local: &str, prefix: &str, value: &str) {
-        if let Some(slot) = self.attrs.iter_mut().find(|(n, _, _)| n.uri == uri && n.local == local) {
+    pub(crate) fn set_attr(&mut self, uri: &str, local: &str, prefix: &str, value: &str) {
+        if let Some(slot) = self
+            .attrs
+            .iter_mut()
+            .find(|(n, _, _)| n.uri == uri && n.local == local)
+        {
             slot.2 = value.to_string();
             return;
         }
-        self.attrs.push((XmlName { uri: uri.to_string(), local: local.to_string() }, prefix.to_string(), value.to_string()));
+        self.attrs.push((
+            XmlName {
+                uri: uri.to_string(),
+                local: local.to_string(),
+            },
+            prefix.to_string(),
+            value.to_string(),
+        ));
     }
-pub(crate) fn remove_attr(&mut self, uri: &str, local: &str) {
-        self.attrs.retain(|(n, _, _)| !(n.uri == uri && n.local == local));
+    pub(crate) fn remove_attr(&mut self, uri: &str, local: &str) {
+        self.attrs
+            .retain(|(n, _, _)| !(n.uri == uri && n.local == local));
     }
     /// Direct text content (for `w:t` nodes).
-pub(crate) fn text_content(&self) -> String {
+    pub(crate) fn text_content(&self) -> String {
         let mut out = String::new();
         for c in &self.children {
             if let Node::Text(t) = c {
@@ -137,10 +158,17 @@ fn decode_entities(s: &str) -> String {
                     "quot" => Some("\"".into()),
                     "apos" => Some("'".into()),
                     _ => {
-                        if let Some(hex) = ent.strip_prefix("#x").or_else(|| ent.strip_prefix("#X")) {
-                            u32::from_str_radix(hex, 16).ok().and_then(char::from_u32).map(|c| c.to_string())
+                        if let Some(hex) = ent.strip_prefix("#x").or_else(|| ent.strip_prefix("#X"))
+                        {
+                            u32::from_str_radix(hex, 16)
+                                .ok()
+                                .and_then(char::from_u32)
+                                .map(|c| c.to_string())
                         } else if let Some(dec) = ent.strip_prefix('#') {
-                            dec.parse::<u32>().ok().and_then(char::from_u32).map(|c| c.to_string())
+                            dec.parse::<u32>()
+                                .ok()
+                                .and_then(char::from_u32)
+                                .map(|c| c.to_string())
                         } else {
                             None
                         }
@@ -232,7 +260,10 @@ pub(crate) fn parse_xml(data: &[u8]) -> Result<ParsedDoc> {
                 }
                 pos = (i + 1).min(bytes.len());
             } else if text[pos..].starts_with("</") {
-                let end = text[pos..].find('>').map(|j| pos + j).ok_or_else(|| msg("وسم إغلاق غير مكتمل"))?;
+                let end = text[pos..]
+                    .find('>')
+                    .map(|j| pos + j)
+                    .ok_or_else(|| msg("وسم إغلاق غير مكتمل"))?;
                 let _qname = text[pos + 2..end].trim();
                 let el = stack.pop().ok_or_else(|| msg("وسم إغلاق زائد"))?;
                 pos = end + 1;
@@ -264,7 +295,11 @@ pub(crate) fn parse_xml(data: &[u8]) -> Result<ParsedDoc> {
                 let inside = &text[pos + 1..i];
                 let trimmed = inside.trim_end();
                 let self_closing = trimmed.ends_with('/');
-                let inside = if self_closing { &trimmed[..trimmed.len() - 1] } else { inside };
+                let inside = if self_closing {
+                    &trimmed[..trimmed.len() - 1]
+                } else {
+                    inside
+                };
                 pos = i + 1;
 
                 let mut split_at = inside.len();
@@ -315,8 +350,17 @@ pub(crate) fn parse_xml(data: &[u8]) -> Result<ParsedDoc> {
                     }
                     let raw_val = &attr_src[vstart..ai];
                     ai += 1; // closing quote
-                    // expat: literal tab/newline in attr values fold to space
-                    let folded: String = raw_val.chars().map(|c| if c == '\t' || c == '\n' || c == '\r' { ' ' } else { c }).collect();
+                             // expat: literal tab/newline in attr values fold to space
+                    let folded: String = raw_val
+                        .chars()
+                        .map(|c| {
+                            if c == '\t' || c == '\n' || c == '\r' {
+                                ' '
+                            } else {
+                                c
+                            }
+                        })
+                        .collect();
                     let value = decode_entities(&folded);
                     if aname == "xmlns" {
                         decls.push((String::new(), value));
@@ -371,7 +415,10 @@ pub(crate) fn parse_xml(data: &[u8]) -> Result<ParsedDoc> {
                 }
             }
         } else {
-            let next = text[pos..].find('<').map(|j| pos + j).unwrap_or(bytes.len());
+            let next = text[pos..]
+                .find('<')
+                .map(|j| pos + j)
+                .unwrap_or(bytes.len());
             let raw = &text[pos..next];
             if let Some(top) = stack.last_mut() {
                 let decoded = normalize_text(&decode_entities(raw));
@@ -386,7 +433,10 @@ pub(crate) fn parse_xml(data: &[u8]) -> Result<ParsedDoc> {
         return Err(msg("XML غير مغلق: عناصر متداخلة بلا إغلاق"));
     }
     match root {
-        Some(r) => Ok(ParsedDoc { root: r, root_decls }),
+        Some(r) => Ok(ParsedDoc {
+            root: r,
+            root_decls,
+        }),
         None => Err(msg("empty XML part")),
     }
 }
@@ -451,11 +501,17 @@ pub(crate) fn serialize_xml(doc: &ParsedDoc) -> Vec<u8> {
 }
 
 fn collect_used_ns(el: &Element, out: &mut Vec<(String, String)>) {
-    if !el.name.uri.is_empty() && el.name.uri != XML_NS && !out.iter().any(|(p, u)| p == &el.prefix && u == &el.name.uri) {
+    if !el.name.uri.is_empty()
+        && el.name.uri != XML_NS
+        && !out
+            .iter()
+            .any(|(p, u)| p == &el.prefix && u == &el.name.uri)
+    {
         out.push((el.prefix.clone(), el.name.uri.clone()));
     }
     for (n, pfx, _) in &el.attrs {
-        if !n.uri.is_empty() && n.uri != XML_NS && !out.iter().any(|(p, u)| p == pfx && u == &n.uri) {
+        if !n.uri.is_empty() && n.uri != XML_NS && !out.iter().any(|(p, u)| p == pfx && u == &n.uri)
+        {
             out.push((pfx.clone(), n.uri.clone()));
         }
     }
@@ -524,7 +580,11 @@ pub(crate) fn crc32(data: &[u8]) -> u32 {
     for (i, slot) in table.iter_mut().enumerate() {
         let mut c = i as u32;
         for _ in 0..8 {
-            c = if c & 1 != 0 { 0xEDB88320 ^ (c >> 1) } else { c >> 1 };
+            c = if c & 1 != 0 {
+                0xEDB88320 ^ (c >> 1)
+            } else {
+                c >> 1
+            };
         }
         *slot = c;
     }
@@ -590,7 +650,15 @@ pub(crate) fn zip_read_entries(data: &[u8]) -> Result<Vec<ZipEntry>> {
         let lextra = read_u16(data, local_off + 28) as usize;
         let dstart = local_off + 30 + lname + lextra;
         let comp = data[dstart..dstart + comp_size as usize].to_vec();
-        entries.push(ZipEntry { name, method, crc, comp, uncomp_size, dos_time, dos_date });
+        entries.push(ZipEntry {
+            name,
+            method,
+            crc,
+            comp,
+            uncomp_size,
+            dos_time,
+            dos_date,
+        });
         p += 46 + name_len + extra_len + comment_len;
     }
     Ok(entries)
@@ -604,7 +672,10 @@ pub(crate) fn zip_entry_data(e: &ZipEntry) -> Result<Vec<u8>> {
     }
 }
 
-pub(crate) fn zip_write_entries(entries: &[ZipEntry], payloads: &[(u16, u32, u32, Vec<u8>)]) -> Vec<u8> {
+pub(crate) fn zip_write_entries(
+    entries: &[ZipEntry],
+    payloads: &[(u16, u32, u32, Vec<u8>)],
+) -> Vec<u8> {
     // payloads[i] = (method, crc, uncomp_size, bytes-to-write) aligned with entries
     let mut out: Vec<u8> = Vec::new();
     let mut central: Vec<Vec<u8>> = Vec::with_capacity(entries.len());
@@ -691,7 +762,12 @@ struct BitReader<'a> {
 
 impl<'a> BitReader<'a> {
     fn new(data: &'a [u8]) -> Self {
-        BitReader { data, pos: 0, bitbuf: 0, bitcnt: 0 }
+        BitReader {
+            data,
+            pos: 0,
+            bitbuf: 0,
+            bitcnt: 0,
+        }
     }
     fn bits(&mut self, n: u32) -> Result<u32> {
         while self.bitcnt < n {
@@ -702,7 +778,11 @@ impl<'a> BitReader<'a> {
             self.pos += 1;
             self.bitcnt += 8;
         }
-        let v = if n == 0 { 0 } else { self.bitbuf & ((1u32 << n) - 1) };
+        let v = if n == 0 {
+            0
+        } else {
+            self.bitbuf & ((1u32 << n) - 1)
+        };
         self.bitbuf >>= n;
         self.bitcnt -= n;
         Ok(v)
@@ -751,11 +831,24 @@ fn huff_decode(br: &mut BitReader, table: &HuffTable, maxbits: u32) -> Result<u1
     Err(msg("رمز Huffman تالف في DEFLATE"))
 }
 
-const LBASE: [u16; 29] = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
-const LEXT: [u32; 29] = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
-const DBASE: [u16; 30] = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
-const DEXT: [u32; 30] = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
-const CLORDER: [usize; 19] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+const LBASE: [u16; 29] = [
+    3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131,
+    163, 195, 227, 258,
+];
+const LEXT: [u32; 29] = [
+    0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0,
+];
+const DBASE: [u16; 30] = [
+    1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537,
+    2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577,
+];
+const DEXT: [u32; 30] = [
+    0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13,
+    13,
+];
+const CLORDER: [usize; 19] = [
+    16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
+];
 
 fn inflate(data: &[u8]) -> Result<Vec<u8>> {
     let mut br = BitReader::new(data);
@@ -795,7 +888,9 @@ fn inflate(data: &[u8]) -> Result<Vec<u8>> {
                             0..=15 => lengths.push(sym as u8),
                             16 => {
                                 let rep = 3 + br.bits(2)? as usize;
-                                let prev = *lengths.last().ok_or_else(|| msg("DEFLATE: تكرار بلا سابق"))?;
+                                let prev = *lengths
+                                    .last()
+                                    .ok_or_else(|| msg("DEFLATE: تكرار بلا سابق"))?;
                                 lengths.extend(vec![prev; rep]);
                             }
                             17 => {
@@ -808,7 +903,10 @@ fn inflate(data: &[u8]) -> Result<Vec<u8>> {
                             }
                         }
                     }
-                    (lengths[..hlit].to_vec(), lengths[hlit..hlit + hdist].to_vec())
+                    (
+                        lengths[..hlit].to_vec(),
+                        lengths[hlit..hlit + hdist].to_vec(),
+                    )
                 };
                 let (ltab, lmax) = build_huffman(&lit_lengths);
                 let (dtab, dmax) = build_huffman(&dist_lengths);
@@ -847,15 +945,54 @@ fn inflate(data: &[u8]) -> Result<Vec<u8>> {
 // paragraph helpers
 // ---------------------------------------------------------------------------
 
-const PARA_TRANSPARENT: [&str; 8] = ["pPr", "proofErr", "bookmarkStart", "bookmarkEnd", "permStart", "permEnd", "commentRangeStart", "commentRangeEnd"];
+const PARA_TRANSPARENT: [&str; 8] = [
+    "pPr",
+    "proofErr",
+    "bookmarkStart",
+    "bookmarkEnd",
+    "permStart",
+    "permEnd",
+    "commentRangeStart",
+    "commentRangeEnd",
+];
 const RUN_TRANSPARENT: [&str; 3] = ["rPr", "lastRenderedPageBreak", "proofErr"];
-const RUN_BARRIER: [&str; 15] = ["tab", "br", "cr", "noBreakHyphen", "softHyphen", "fldChar", "instrText", "delInstrText", "drawing", "pict", "object", "sym", "footnoteReference", "endnoteReference", "commentReference"];
-const PARA_BARRIER: [&str; 9] = ["fldSimple", "hyperlink", "ins", "del", "moveFrom", "moveTo", "oMath", "oMathPara", "sdt"];
+const RUN_BARRIER: [&str; 15] = [
+    "tab",
+    "br",
+    "cr",
+    "noBreakHyphen",
+    "softHyphen",
+    "fldChar",
+    "instrText",
+    "delInstrText",
+    "drawing",
+    "pict",
+    "object",
+    "sym",
+    "footnoteReference",
+    "endnoteReference",
+    "commentReference",
+];
+const PARA_BARRIER: [&str; 9] = [
+    "fldSimple",
+    "hyperlink",
+    "ins",
+    "del",
+    "moveFrom",
+    "moveTo",
+    "oMath",
+    "oMathPara",
+    "sdt",
+];
 
 fn is_text_part(name: &str) -> bool {
     // ^word/(document|header\d*|footer\d*)\.xml$
-    let Some(rest) = name.strip_prefix("word/") else { return false };
-    let Some(core) = rest.strip_suffix(".xml") else { return false };
+    let Some(rest) = name.strip_prefix("word/") else {
+        return false;
+    };
+    let Some(core) = rest.strip_suffix(".xml") else {
+        return false;
+    };
     if core == "document" {
         return true;
     }
@@ -892,7 +1029,11 @@ fn collect_wt_text(el: &Element, out: &mut String) {
 }
 
 pub(crate) fn set_tnode_text(tnode: &mut Element, text: &str) {
-    tnode.children = if text.is_empty() { Vec::new() } else { vec![Node::Text(text.to_string())] };
+    tnode.children = if text.is_empty() {
+        Vec::new()
+    } else {
+        vec![Node::Text(text.to_string())]
+    };
     if !text.is_empty() && text != text.trim() {
         tnode.set_attr(XML_NS, "space", "xml", "preserve");
     } else {
@@ -1024,7 +1165,12 @@ fn apply_span_replacements(
         let (rj, off_end) = locate_offset(&bounds, texts, end - 1);
         if ri == rj {
             let cur = texts[ri].clone();
-            texts[ri] = format!("{}{}{}", char_slice(&cur, 0, off), value, char_slice(&cur, off_end + 1, usize::MAX));
+            texts[ri] = format!(
+                "{}{}{}",
+                char_slice(&cur, 0, off),
+                value,
+                char_slice(&cur, off_end + 1, usize::MAX)
+            );
         } else {
             let head = char_slice(&texts[ri].clone(), 0, off);
             texts[ri] = format!("{head}{value}");
@@ -1075,13 +1221,20 @@ fn replace_in_paragraph(
                 }
             }
             if let Some(v) = text_map.get(&tok.name) {
-                replacements.push((byte_to_char(&joined, tok.start), byte_to_char(&joined, tok.end), v.clone()));
+                replacements.push((
+                    byte_to_char(&joined, tok.start),
+                    byte_to_char(&joined, tok.end),
+                    v.clone(),
+                ));
                 continue;
             }
             if tok.is_control() {
                 report.add(
                     "STRAY_CONTROL",
-                    &format!("control marker {} is outside any valid block/if/each", tok.raw),
+                    &format!(
+                        "control marker {} is outside any valid block/if/each",
+                        tok.raw
+                    ),
                     Severity::Error,
                     &tok.raw,
                     part,
@@ -1092,7 +1245,11 @@ fn replace_in_paragraph(
             if res.source == ResolvedSource::Unresolved {
                 report.add(
                     "UNRESOLVED_TOKEN",
-                    &format!("token {} could not be resolved ({})", tok.raw, tok.syntax.code()),
+                    &format!(
+                        "token {} could not be resolved ({})",
+                        tok.raw,
+                        tok.syntax.code()
+                    ),
                     Severity::Error,
                     &tok.raw,
                     part,
@@ -1101,12 +1258,25 @@ fn replace_in_paragraph(
                 continue;
             }
             if res.source == ResolvedSource::Context && res.note == "empty-value" {
-                report.add("EMPTY_VALUE", &format!("token {} resolved to an empty value", tok.raw), Severity::Warning, &tok.raw, part);
+                report.add(
+                    "EMPTY_VALUE",
+                    &format!("token {} resolved to an empty value", tok.raw),
+                    Severity::Warning,
+                    &tok.raw,
+                    part,
+                );
                 report.empty.push(tok.name.clone());
             }
             report.resolved += 1;
-            *report.by_source.entry(res.source.code().to_string()).or_insert(0) += 1;
-            replacements.push((byte_to_char(&joined, tok.start), byte_to_char(&joined, tok.end), res.value.clone()));
+            *report
+                .by_source
+                .entry(res.source.code().to_string())
+                .or_insert(0) += 1;
+            replacements.push((
+                byte_to_char(&joined, tok.start),
+                byte_to_char(&joined, tok.end),
+                res.value.clone(),
+            ));
         }
         apply_span_replacements(p, &seg, &mut texts, &replacements);
     }
@@ -1164,7 +1334,9 @@ fn clone_paragraph_with_text(p: &Element, text: &str) -> Element {
 
 fn is_each_list(s: &str) -> bool {
     !s.is_empty()
-        && s.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.' || ('\u{600}'..='\u{6FF}').contains(&c))
+        && s.chars().all(|c| {
+            c.is_alphanumeric() || c == '_' || c == '.' || ('\u{600}'..='\u{6FF}').contains(&c)
+        })
 }
 
 fn marker_kind(inner: &str) -> bool {
@@ -1194,7 +1366,11 @@ fn marker_of(node: &Node) -> Option<String> {
     }
     let text = subtree_text(el);
     let trimmed = text.trim();
-    let inner = trimmed.strip_prefix("${")?.strip_suffix('}')?.trim().to_string();
+    let inner = trimmed
+        .strip_prefix("${")?
+        .strip_suffix('}')?
+        .trim()
+        .to_string();
     if ["block", "/block", "else", "/if", "/each", "titre", "clause"].contains(&inner.as_str()) {
         return Some(inner);
     }
@@ -1227,7 +1403,11 @@ fn value_of(name: &str, ctx: &mut MergeContext) -> Result<String> {
         syntax: Syntax::Primary,
     };
     let res = ctx.resolve(&tok, false).map_err(|e| msg(e.0))?;
-    Ok(if res.source == ResolvedSource::Unresolved { String::new() } else { res.value })
+    Ok(if res.source == ResolvedSource::Unresolved {
+        String::new()
+    } else {
+        res.value
+    })
 }
 
 fn eval_expr(expr: &str, ctx: &mut MergeContext) -> Result<bool> {
@@ -1248,16 +1428,32 @@ fn holds_clause_tokens(inner: &[Node]) -> bool {
     fn walk(el: &Element) -> bool {
         if el.is_w("p") {
             let text = subtree_text(el);
-            if scan(&text).tokens.iter().any(|t| t.name == "titre" || t.name == "clause") {
+            if scan(&text)
+                .tokens
+                .iter()
+                .any(|t| t.name == "titre" || t.name == "clause")
+            {
                 return true;
             }
         }
-        el.children.iter().any(|c| matches!(c, Node::Element(e) if walk(e)))
+        el.children
+            .iter()
+            .any(|c| matches!(c, Node::Element(e) if walk(e)))
     }
-    inner.iter().any(|n| matches!(n, Node::Element(e) if walk(e)))
+    inner
+        .iter()
+        .any(|n| matches!(n, Node::Element(e) if walk(e)))
 }
 
-const CONTAINER_TAGS: [&str; 7] = ["body", "tbl", "tr", "tc", "txbxContent", "sdt", "sdtContent"];
+const CONTAINER_TAGS: [&str; 7] = [
+    "body",
+    "tbl",
+    "tr",
+    "tc",
+    "txbxContent",
+    "sdt",
+    "sdtContent",
+];
 
 fn expand_container(
     container: &mut Element,
@@ -1268,7 +1464,13 @@ fn expand_container(
     depth: usize,
 ) -> Result<()> {
     if depth > 40 {
-        report.add("NESTING_TOO_DEEP", "control nesting exceeds the supported depth", Severity::Error, "", part);
+        report.add(
+            "NESTING_TOO_DEEP",
+            "control nesting exceeds the supported depth",
+            Severity::Error,
+            "",
+            part,
+        );
         return Ok(());
     }
     let kids: Vec<Node> = std::mem::take(&mut container.children);
@@ -1281,15 +1483,33 @@ fn expand_container(
         if mk.as_deref() == Some("block") {
             match find_end(&slots, i + 1, "block") {
                 None => {
-                    report.add("UNCLOSED_BLOCK", "${block} without ${/block}", Severity::Error, "", part);
+                    report.add(
+                        "UNCLOSED_BLOCK",
+                        "${block} without ${/block}",
+                        Severity::Error,
+                        "",
+                        part,
+                    );
                     out.push(slots[i].take().unwrap());
                     i += 1;
                     continue;
                 }
                 Some(end) => {
-                    let inner: Vec<Node> = slots[i + 1..end].iter().map(|s| s.as_ref().unwrap().clone()).collect();
-                    if inner.iter().any(|x| marker_of(x).as_deref() == Some("block")) {
-                        report.add("NESTED_BLOCK", "nested ${block} is not supported (ADR-004)", Severity::Error, "", part);
+                    let inner: Vec<Node> = slots[i + 1..end]
+                        .iter()
+                        .map(|s| s.as_ref().unwrap().clone())
+                        .collect();
+                    if inner
+                        .iter()
+                        .any(|x| marker_of(x).as_deref() == Some("block"))
+                    {
+                        report.add(
+                            "NESTED_BLOCK",
+                            "nested ${block} is not supported (ADR-004)",
+                            Severity::Error,
+                            "",
+                            part,
+                        );
                     }
                     if !holds_clause_tokens(&inner) {
                         frame_ends.insert(end);
@@ -1327,14 +1547,25 @@ fn expand_container(
         if let Some((negate, expr)) = if_parts {
             match find_end(&slots, i + 1, "if") {
                 None => {
-                    report.add("UNCLOSED_IF", "${if} without ${/if}", Severity::Error, "", part);
+                    report.add(
+                        "UNCLOSED_IF",
+                        "${if} without ${/if}",
+                        Severity::Error,
+                        "",
+                        part,
+                    );
                     out.push(slots[i].take().unwrap());
                     i += 1;
                     continue;
                 }
                 Some(end) => {
-                    let inner: Vec<Node> = slots[i + 1..end].iter().map(|s| s.as_ref().unwrap().clone()).collect();
-                    let else_at = inner.iter().position(|x| marker_of(x).as_deref() == Some("else"));
+                    let inner: Vec<Node> = slots[i + 1..end]
+                        .iter()
+                        .map(|s| s.as_ref().unwrap().clone())
+                        .collect();
+                    let else_at = inner
+                        .iter()
+                        .position(|x| marker_of(x).as_deref() == Some("else"));
                     let mut taken = eval_expr(&expr, ctx)?;
                     if negate {
                         taken = !taken;
@@ -1355,22 +1586,35 @@ fn expand_container(
         }
         // ${each:list}
         let each_list: Option<String> = mk.as_ref().and_then(|m| {
-            m.strip_prefix("each:").filter(|l| is_each_list(l)).map(|l| l.to_string())
+            m.strip_prefix("each:")
+                .filter(|l| is_each_list(l))
+                .map(|l| l.to_string())
         });
         if let Some(list_name) = each_list {
             match find_end(&slots, i + 1, "each") {
                 None => {
-                    report.add("UNCLOSED_EACH", "${each} without ${/each}", Severity::Error, "", part);
+                    report.add(
+                        "UNCLOSED_EACH",
+                        "${each} without ${/each}",
+                        Severity::Error,
+                        "",
+                        part,
+                    );
                     out.push(slots[i].take().unwrap());
                     i += 1;
                     continue;
                 }
                 Some(end) => {
-                    let inner: Vec<Node> = slots[i + 1..end].iter().map(|s| s.as_ref().unwrap().clone()).collect();
+                    let inner: Vec<Node> = slots[i + 1..end]
+                        .iter()
+                        .map(|s| s.as_ref().unwrap().clone())
+                        .collect();
                     let items = ctx.lists.get(&list_name).cloned().unwrap_or_default();
                     for (index, item) in items.iter().enumerate() {
                         let mut text_map = item.clone();
-                        text_map.entry("index".to_string()).or_insert_with(|| (index + 1).to_string());
+                        text_map
+                            .entry("index".to_string())
+                            .or_insert_with(|| (index + 1).to_string());
                         for x in &inner {
                             let mut clone = x.clone();
                             if let Node::Element(el) = &mut clone {
@@ -1423,7 +1667,9 @@ fn expand_block_inner(
         let mk = marker_of(x);
         if mk.as_deref() == Some("titre") {
             let mut clone = xel.clone();
-            let map: BTreeMap<String, String> = [("titre".to_string(), clause.title.clone())].into_iter().collect();
+            let map: BTreeMap<String, String> = [("titre".to_string(), clause.title.clone())]
+                .into_iter()
+                .collect();
             replace_in_paragraph(&mut clone, &map, ctx, report, part, None)?;
             produced.push(Node::Element(Box::new(clone)));
             continue;
@@ -1431,7 +1677,9 @@ fn expand_block_inner(
         if mk.as_deref() == Some("clause") {
             for line in &lines {
                 let mut clone = xel.clone();
-                let map: BTreeMap<String, String> = [("clause".to_string(), line.to_string())].into_iter().collect();
+                let map: BTreeMap<String, String> = [("clause".to_string(), line.to_string())]
+                    .into_iter()
+                    .collect();
                 replace_in_paragraph(&mut clone, &map, ctx, report, part, None)?;
                 produced.push(Node::Element(Box::new(clone)));
             }
@@ -1441,7 +1689,12 @@ fn expand_block_inner(
         if text.contains("${clause}") || text.contains("[clause]") {
             for line in &lines {
                 let mut clone = xel.clone();
-                let map: BTreeMap<String, String> = [("titre".to_string(), clause.title.clone()), ("clause".to_string(), line.to_string())].into_iter().collect();
+                let map: BTreeMap<String, String> = [
+                    ("titre".to_string(), clause.title.clone()),
+                    ("clause".to_string(), line.to_string()),
+                ]
+                .into_iter()
+                .collect();
                 replace_in_paragraph(&mut clone, &map, ctx, report, part, None)?;
                 produced.push(Node::Element(Box::new(clone)));
             }
@@ -1449,7 +1702,9 @@ fn expand_block_inner(
         }
         let mut clone = xel.clone();
         if text.contains("${titre}") || text.contains("[titre]") {
-            let map: BTreeMap<String, String> = [("titre".to_string(), clause.title.clone())].into_iter().collect();
+            let map: BTreeMap<String, String> = [("titre".to_string(), clause.title.clone())]
+                .into_iter()
+                .collect();
             replace_in_paragraph(&mut clone, &map, ctx, report, part, None)?;
         }
         produced.push(Node::Element(Box::new(clone)));
@@ -1457,7 +1712,10 @@ fn expand_block_inner(
     Ok(produced)
 }
 
-fn for_each_paragraph_mut<F: FnMut(&mut Element) -> Result<()>>(el: &mut Element, f: &mut F) -> Result<()> {
+fn for_each_paragraph_mut<F: FnMut(&mut Element) -> Result<()>>(
+    el: &mut Element,
+    f: &mut F,
+) -> Result<()> {
     if el.is_w("p") {
         f(el)?;
     }
@@ -1494,7 +1752,13 @@ pub fn render(
         };
         let res = context.resolve(&tok, false).map_err(|e| msg(e.0))?;
         if res.source == ResolvedSource::Unresolved || res.value.is_empty() {
-            report.add("MISSING_REQUIRED", &format!("required value '{name}' is missing"), Severity::Error, name, "");
+            report.add(
+                "MISSING_REQUIRED",
+                &format!("required value '{name}' is missing"),
+                Severity::Error,
+                name,
+                "",
+            );
             report.unresolved.push((*name).to_string());
         }
     }
@@ -1506,10 +1770,24 @@ pub fn render(
             let data = zip_entry_data(e)?;
             if may_hold_tokens(&data) {
                 let mut doc = parse_xml(&data)?;
-                expand_container(&mut doc.root, context, clauses, &mut report, &e.name.clone(), 0)?;
+                expand_container(
+                    &mut doc.root,
+                    context,
+                    clauses,
+                    &mut report,
+                    &e.name.clone(),
+                    0,
+                )?;
                 let part_name = e.name.clone();
                 for_each_paragraph_mut(&mut doc.root, &mut |p: &mut Element| {
-                    replace_in_paragraph(p, &BTreeMap::new(), context, &mut report, &part_name, None)
+                    replace_in_paragraph(
+                        p,
+                        &BTreeMap::new(),
+                        context,
+                        &mut report,
+                        &part_name,
+                        None,
+                    )
                 })?;
                 let xml = serialize_xml(&doc);
                 let crc = crc32(&xml);
@@ -1533,7 +1811,11 @@ pub fn render(
             .map(|d| d.message.clone())
             .collect::<Vec<_>>()
             .join("; ");
-        return Err(msg(if message.is_empty() { "unresolved tokens".to_string() } else { message }));
+        return Err(msg(if message.is_empty() {
+            "unresolved tokens".to_string()
+        } else {
+            message
+        }));
     }
     Ok((payload, report))
 }
@@ -1542,7 +1824,10 @@ fn normalize_paragraph(p: &mut Element) -> (usize, String) {
     let mut split_total = 0usize;
     let mut preview_parts: Vec<String> = Vec::new();
     for seg in editable_segments(p) {
-        let texts: Vec<String> = seg.iter().map(|&path| elem_at_mut(p, path).text_content()).collect();
+        let texts: Vec<String> = seg
+            .iter()
+            .map(|&path| elem_at_mut(p, path).text_content())
+            .collect();
         let joined: String = texts.concat();
         if joined.is_empty() {
             continue;
@@ -1551,7 +1836,10 @@ fn normalize_paragraph(p: &mut Element) -> (usize, String) {
         let scan_rep = scan(&joined);
         let mut replacements: Vec<(usize, usize, String)> = Vec::new();
         for tok in &scan_rep.tokens {
-            let (cs, ce) = (byte_to_char(&joined, tok.start), byte_to_char(&joined, tok.end));
+            let (cs, ce) = (
+                byte_to_char(&joined, tok.start),
+                byte_to_char(&joined, tok.end),
+            );
             if runs_covered(cs, ce, &texts) > 1 {
                 split_total += 1;
                 replacements.push((cs, ce, tok.raw.clone()));
@@ -1658,7 +1946,10 @@ fn ordered_text_parts<'a>(entries: &'a [ZipEntry]) -> Vec<&'a ZipEntry> {
 pub fn template_token_stream(template_bytes: &[u8]) -> Result<Vec<String>> {
     let entries = zip_read_entries(template_bytes)?;
     let mut names: Vec<&ZipEntry> = entries.iter().filter(|e| is_text_part(&e.name)).collect();
-    let primary = names.iter().position(|e| e.name == "word/document.xml").map(|i| names.remove(i));
+    let primary = names
+        .iter()
+        .position(|e| e.name == "word/document.xml")
+        .map(|i| names.remove(i));
     names.sort_by(|a, b| a.name.cmp(&b.name));
     if let Some(p) = primary {
         names.insert(0, p);
@@ -1823,7 +2114,11 @@ pub fn rendered_paragraphs(docx_bytes: &[u8]) -> Result<Vec<RenderedParagraph>> 
                     text.push_str(&t.text_content());
                 }
             }
-            out.push(RenderedParagraph { part: e.name.clone(), paragraph_index: idx, text });
+            out.push(RenderedParagraph {
+                part: e.name.clone(),
+                paragraph_index: idx,
+                text,
+            });
         }
     }
     Ok(out)
@@ -1842,18 +2137,28 @@ mod tests {
     }
 
     fn clause(title: &str, body: &str) -> ClauseText {
-        ClauseText { title: title.to_string(), body: body.to_string() }
+        ClauseText {
+            title: title.to_string(),
+            body: body.to_string(),
+        }
     }
 
     #[test]
     fn boal_render_with_values() {
         let raw = matn_templates::bundled_template_bytes("boal").unwrap();
-        let mut ctx = ctx_from(&[("boal_text_fr", "TEXTE FRANCAIS ICI"), ("boal_text_ar", "النص العربي هنا")]);
+        let mut ctx = ctx_from(&[
+            ("boal_text_fr", "TEXTE FRANCAIS ICI"),
+            ("boal_text_ar", "النص العربي هنا"),
+        ]);
         let (out, report) = render(raw, &mut ctx, &[], false, &[]).unwrap();
         assert!(report.ok(), "report: {:?}", report.diagnostics);
         assert_eq!(report.resolved, 2);
         let paras = rendered_paragraphs(&out).unwrap();
-        let texts: Vec<&str> = paras.iter().filter(|p| p.part == "word/document.xml").map(|p| p.text.as_str()).collect();
+        let texts: Vec<&str> = paras
+            .iter()
+            .filter(|p| p.part == "word/document.xml")
+            .map(|p| p.text.as_str())
+            .collect();
         assert_eq!(
             texts,
             vec![
@@ -1879,12 +2184,24 @@ mod tests {
         let unresolved: BTreeSet<&str> = report.unresolved.iter().map(|s| s.as_str()).collect();
         assert_eq!(
             unresolved,
-            ["anne2lettre_acte", "date_acte", "jourmois2lettre_acte", "num_acte", "office_addr", "office_name", "tasjil_acte", "type_acte"]
-                .into_iter()
-                .collect::<BTreeSet<_>>()
+            [
+                "anne2lettre_acte",
+                "date_acte",
+                "jourmois2lettre_acte",
+                "num_acte",
+                "office_addr",
+                "office_name",
+                "tasjil_acte",
+                "type_acte"
+            ]
+            .into_iter()
+            .collect::<BTreeSet<_>>()
         );
         let paras = rendered_paragraphs(&out).unwrap();
-        let doc: Vec<&RenderedParagraph> = paras.iter().filter(|p| p.part == "word/document.xml").collect();
+        let doc: Vec<&RenderedParagraph> = paras
+            .iter()
+            .filter(|p| p.part == "word/document.xml")
+            .collect();
         assert_eq!(doc.len(), 16);
         assert_eq!(doc[7].text, "البند الأول");
         assert_eq!(doc[8].text, "نص البند الأول");
@@ -1912,12 +2229,22 @@ mod tests {
         assert!(report.ok(), "diags: {:?}", report.diagnostics);
         assert_eq!(report.resolved, 8);
         let paras = rendered_paragraphs(&out).unwrap();
-        let doc: Vec<&RenderedParagraph> = paras.iter().filter(|p| p.part == "word/document.xml").collect();
+        let doc: Vec<&RenderedParagraph> = paras
+            .iter()
+            .filter(|p| p.part == "word/document.xml")
+            .collect();
         assert_eq!(doc[0].text, "بيع عقار");
-        assert_eq!(doc[6].text, "لدى المكتب العمومي للتوثيق مكتب الأستاذ  الكائن مقره الجزائر, الموقع أدناه.");
+        assert_eq!(
+            doc[6].text,
+            "لدى المكتب العمومي للتوثيق مكتب الأستاذ  الكائن مقره الجزائر, الموقع أدناه."
+        );
         assert_eq!(doc[15].text, "مسجل بـX تحت رقم 1");
         let resid = rendered_text_tokens(&out).unwrap();
-        assert!(resid.dollar_tokens.is_empty() && resid.bracket_vars.is_empty(), "residue: {:?}", resid);
+        assert!(
+            resid.dollar_tokens.is_empty() && resid.bracket_vars.is_empty(),
+            "residue: {:?}",
+            resid
+        );
     }
 
     #[test]
@@ -1927,14 +2254,36 @@ mod tests {
         assert!(inv.has_block);
         assert_eq!(
             inv.names,
-            vec!["anne2lettre_acte", "date_acte", "jourmois2lettre_acte", "num_acte", "office_addr", "office_name", "tasjil_acte", "type_acte"]
+            vec![
+                "anne2lettre_acte",
+                "date_acte",
+                "jourmois2lettre_acte",
+                "num_acte",
+                "office_addr",
+                "office_name",
+                "tasjil_acte",
+                "type_acte"
+            ]
         );
         assert_eq!(inv.parts["word/document.xml"].paragraphs, 17);
         assert_eq!(inv.parts["word/document.xml"].tables, 0);
         let stream = template_token_stream(raw).unwrap();
         assert_eq!(
             stream,
-            vec!["${type_acte}", "${date_acte}", "${num_acte}", "${office_name}", "${office_addr}", "${block}", "${titre}", "${clause}", "${/block}", "${anne2lettre_acte}", "${jourmois2lettre_acte}", "${tasjil_acte}"]
+            vec![
+                "${type_acte}",
+                "${date_acte}",
+                "${num_acte}",
+                "${office_name}",
+                "${office_addr}",
+                "${block}",
+                "${titre}",
+                "${clause}",
+                "${/block}",
+                "${anne2lettre_acte}",
+                "${jourmois2lettre_acte}",
+                "${tasjil_acte}"
+            ]
         );
     }
 
@@ -1972,10 +2321,13 @@ mod tests {
     fn zip_roundtrip_and_inflate_golden() {
         let raw = matn_templates::bundled_template_bytes("acte").unwrap();
         let entries = zip_read_entries(raw).unwrap();
-        let doc = entries.iter().find(|e| e.name == "word/document.xml").unwrap();
+        let doc = entries
+            .iter()
+            .find(|e| e.name == "word/document.xml")
+            .unwrap();
         let data = zip_entry_data(doc).unwrap();
         assert_eq!(data.len(), 23232); // pinned golden (infolist, acte.docx)
-        // deflate-stored round trip through our own inflater
+                                       // deflate-stored round trip through our own inflater
         let sample: Vec<u8> = (0..70_000u32).map(|i| (i % 251) as u8).collect();
         assert_eq!(inflate(&deflate_stored(&sample)).unwrap(), sample);
         assert_eq!(inflate(&deflate_stored(&[])).unwrap(), Vec::<u8>::new());
@@ -1998,11 +2350,24 @@ mod tests {
         let mut ctx = ctx_from(&[("office_name", "مكتب الأستاذ")]);
         let mut report = RenderReport::default();
         for_each_paragraph_mut(&mut doc.root, &mut |p: &mut Element| {
-            replace_in_paragraph(p, &BTreeMap::new(), &mut ctx, &mut report, "word/document.xml", None)
+            replace_in_paragraph(
+                p,
+                &BTreeMap::new(),
+                &mut ctx,
+                &mut report,
+                "word/document.xml",
+                None,
+            )
         })
         .unwrap();
         let ser = String::from_utf8_lossy(&serialize_xml(&doc)).into_owned();
-        assert!(ser.contains("<w:instrText>${office_name}</w:instrText>"), "instr damaged: {ser}");
-        assert!(ser.contains(">مكتب الأستاذ</w:t>"), "result not resolved: {ser}");
+        assert!(
+            ser.contains("<w:instrText>${office_name}</w:instrText>"),
+            "instr damaged: {ser}"
+        );
+        assert!(
+            ser.contains(">مكتب الأستاذ</w:t>"),
+            "result not resolved: {ser}"
+        );
     }
 }

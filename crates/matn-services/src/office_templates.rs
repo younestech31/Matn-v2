@@ -12,9 +12,7 @@
 //! same engine + VAL-01 gate used at approval. Any failure keeps the
 //! previous template untouched.
 
-use crate::docx_engine::{
-    parse_xml, zip_entry_data, zip_read_entries, ClauseText, Element, Node,
-};
+use crate::docx_engine::{parse_xml, zip_entry_data, zip_read_entries, ClauseText, Element, Node};
 use matn_storage::audit::{append as audit_append, VaultState};
 use matn_storage::error::{Result, StorageError};
 use matn_storage::json::JsonValue;
@@ -48,7 +46,9 @@ fn require_official(key: &str) -> Result<()> {
     if matn_templates::OFFICIAL_KEYS.contains(&key) {
         Ok(())
     } else {
-        Err(msg(format!("لا يوجد قالب رسمي افتراضي لنوع الوثيقة «{key}»")))
+        Err(msg(format!(
+            "لا يوجد قالب رسمي افتراضي لنوع الوثيقة «{key}»"
+        )))
     }
 }
 
@@ -116,7 +116,10 @@ fn save_office_records(conn: &Connection, records: &BTreeMap<String, OfficeRecor
                 JsonValue::Object(vec![
                     ("sha256".to_string(), JsonValue::String(r.sha256.clone())),
                     ("bytes".to_string(), JsonValue::Number(r.bytes as f64)),
-                    ("imported_at".to_string(), JsonValue::String(r.imported_at.clone())),
+                    (
+                        "imported_at".to_string(),
+                        JsonValue::String(r.imported_at.clone()),
+                    ),
                 ]),
             )
         })
@@ -138,7 +141,8 @@ fn office_state(conn: &Connection, vault: &Vault, key: &str) -> Result<(String, 
     };
     match vault.read(&office_rel_path(key), None) {
         Ok(data) => {
-            if matn_domain::sha256_hex(&data) != record.sha256 || data.len() as i64 != record.bytes {
+            if matn_domain::sha256_hex(&data) != record.sha256 || data.len() as i64 != record.bytes
+            {
                 Ok(("damaged".to_string(), None))
             } else {
                 Ok(("active".to_string(), Some(data)))
@@ -155,7 +159,11 @@ fn office_state(conn: &Connection, vault: &Vault, key: &str) -> Result<(String, 
 }
 
 /// The active office template bytes, or `None` (fall back to the default).
-pub fn office_template_bytes(conn: &Connection, vault: &Vault, key: &str) -> Result<Option<Vec<u8>>> {
+pub fn office_template_bytes(
+    conn: &Connection,
+    vault: &Vault,
+    key: &str,
+) -> Result<Option<Vec<u8>>> {
     if !matn_templates::OFFICIAL_KEYS.contains(&key) {
         return Ok(None);
     }
@@ -194,7 +202,9 @@ pub fn effective_template_bytes(conn: &Connection, vault: &Vault, key: &str) -> 
 /// SHA-256 of the effective template — sealed at approval and folded
 /// into the draft fingerprint.
 pub fn template_fingerprint(conn: &Connection, vault: &Vault, key: &str) -> Result<String> {
-    Ok(matn_domain::sha256_hex(&effective_template_bytes(conn, vault, key)?))
+    Ok(matn_domain::sha256_hex(&effective_template_bytes(
+        conn, vault, key,
+    )?))
 }
 
 /// Fingerprints of the effective templates for keys that have an office
@@ -235,12 +245,19 @@ pub fn office_template_status(
     require_official(key)?;
     let (state, _) = office_state(conn, vault, key)?;
     let imported_at = if state != "none" {
-        office_records(conn)?.get(key).map(|r| r.imported_at.clone()).unwrap_or_default()
+        office_records(conn)?
+            .get(key)
+            .map(|r| r.imported_at.clone())
+            .unwrap_or_default()
     } else {
         String::new()
     };
     Ok(OfficeTemplateStatus {
-        source: if state == "active" { "office".to_string() } else { "default".to_string() },
+        source: if state == "active" {
+            "office".to_string()
+        } else {
+            "default".to_string()
+        },
         key: key.to_string(),
         office_state: state,
         office_imported_at: imported_at,
@@ -310,7 +327,9 @@ pub fn validate_office_template(key: &str, payload: &[u8]) -> Result<TemplateVal
         return Ok(report);
     }
     if payload.len() > MAX_OFFICE_TEMPLATE_BYTES {
-        report.problems.push("حجم الملف يتجاوز الحد المسموح".to_string());
+        report
+            .problems
+            .push("حجم الملف يتجاوز الحد المسموح".to_string());
         return Ok(report);
     }
 
@@ -318,7 +337,9 @@ pub fn validate_office_template(key: &str, payload: &[u8]) -> Result<TemplateVal
     let structural = package_problems(payload);
     if !structural.is_empty() {
         let shown = &structural[..structural.len().min(3)];
-        report.problems.push(format!("ملف DOCX غير سليم: {}", shown.join("؛ ")));
+        report
+            .problems
+            .push(format!("ملف DOCX غير سليم: {}", shown.join("؛ ")));
         return Ok(report);
     }
 
@@ -331,13 +352,16 @@ pub fn validate_office_template(key: &str, payload: &[u8]) -> Result<TemplateVal
             "{split} رمزًا مجزأً بين مقاطع Word — يُجمَّع تلقائيًا عند التصيير"
         ));
     }
-    let tokens: BTreeSet<String> =
-        crate::docx_engine::template_tokens(&normalized)?.tokens.into_iter().collect();
+    let tokens: BTreeSet<String> = crate::docx_engine::template_tokens(&normalized)?
+        .tokens
+        .into_iter()
+        .collect();
     report.tokens = tokens.len();
-    let (default_norm, _) =
-        crate::docx_engine::normalize_template(&default_template_bytes(key)?)?;
-    let default_tokens: BTreeSet<String> =
-        crate::docx_engine::template_tokens(&default_norm)?.tokens.into_iter().collect();
+    let (default_norm, _) = crate::docx_engine::normalize_template(&default_template_bytes(key)?)?;
+    let default_tokens: BTreeSet<String> = crate::docx_engine::template_tokens(&default_norm)?
+        .tokens
+        .into_iter()
+        .collect();
     let default_names = data_names(&default_tokens.iter().cloned().collect::<Vec<_>>());
     let office_names = data_names(&tokens.iter().cloned().collect::<Vec<_>>());
     let unknown: Vec<String> = office_names
@@ -346,7 +370,10 @@ pub fn validate_office_template(key: &str, payload: &[u8]) -> Result<TemplateVal
         .cloned()
         .collect();
     if !unknown.is_empty() {
-        report.problems.push(format!("رموز مجهولة لا يعرفها المحرك: {}", unknown.join("، ")));
+        report.problems.push(format!(
+            "رموز مجهولة لا يعرفها المحرك: {}",
+            unknown.join("، ")
+        ));
     }
 
     // 5: required tokens = every literal token of the official template
@@ -379,7 +406,9 @@ pub fn validate_office_template(key: &str, payload: &[u8]) -> Result<TemplateVal
         .map(|t| token_name(t).to_string())
         .collect();
     if !structure_problems(&stream).is_empty() {
-        report.problems.push("كتل التحكم غير متوازنة (${block} / ${if} / ${each})".to_string());
+        report
+            .problems
+            .push("كتل التحكم غير متوازنة (${block} / ${if} / ${each})".to_string());
     }
 
     // 7–8: trial render through the export path, then VAL-01 on the result.
@@ -402,8 +431,10 @@ fn trial_render_inner(key: &str, payload: &[u8]) -> Result<Vec<String>> {
     let recipe = matn_templates::recipes::get_recipe(key);
     let (normalized, _) = crate::docx_engine::normalize_template(payload)?;
     let names = crate::docx_engine::template_tokens(&normalized)?.names;
-    let values: BTreeMap<String, String> =
-        names.iter().map(|n| (n.clone(), "نموذج".to_string())).collect();
+    let values: BTreeMap<String, String> = names
+        .iter()
+        .map(|n| (n.clone(), "نموذج".to_string()))
+        .collect();
     let mut party: BTreeMap<String, String> = BTreeMap::new();
     for f in ["name", "nom", "prenom", "paragraph"] {
         party.insert(f.to_string(), "نموذج".to_string());
@@ -411,14 +442,18 @@ fn trial_render_inner(key: &str, payload: &[u8]) -> Result<Vec<String>> {
     party.insert("id_number".to_string(), "0".to_string());
     let mut lists: BTreeMap<String, Vec<BTreeMap<String, String>>> = BTreeMap::new();
     lists.insert("parties".to_string(), vec![party]);
-    let mut context =
-        matn_tokens::MergeContext::new(values, BTreeMap::new(), BTreeMap::new(), &[]).with_lists(lists);
+    let mut context = matn_tokens::MergeContext::new(values, BTreeMap::new(), BTreeMap::new(), &[])
+        .with_lists(lists);
     let clauses: Vec<ClauseText> = if recipe.include_clauses() {
-        vec![ClauseText { title: "نموذج".to_string(), body: "نموذج".to_string() }]
+        vec![ClauseText {
+            title: "نموذج".to_string(),
+            body: "نموذج".to_string(),
+        }]
     } else {
         Vec::new()
     };
-    let (mut out, report) = crate::docx_engine::render(payload, &mut context, &clauses, false, &[])?;
+    let (mut out, report) =
+        crate::docx_engine::render(payload, &mut context, &clauses, false, &[])?;
     let policy = recipe.pagination_policy();
     if policy == "arabic_ordinal_footer" {
         out = crate::docx_pagination::apply_dynamic_pagination(
@@ -634,7 +669,11 @@ pub fn restore_default_template(
 
 /// The active office copy for download — refused when no intact
 /// customization exists.
-pub fn download_office_template_bytes(conn: &Connection, vault: &Vault, key: &str) -> Result<Vec<u8>> {
+pub fn download_office_template_bytes(
+    conn: &Connection,
+    vault: &Vault,
+    key: &str,
+) -> Result<Vec<u8>> {
     require_official(key)?;
     match office_template_bytes(conn, vault, key)? {
         Some(data) => Ok(data),
@@ -803,10 +842,16 @@ pub fn package_problems(payload: &[u8]) -> Vec<String> {
 
     // Relationships: targets must exist; ids used by the owner part must
     // be declared in its rels.
-    let rels_names: Vec<String> = files.keys().filter(|n| n.ends_with(".rels")).cloned().collect();
+    let rels_names: Vec<String> = files
+        .keys()
+        .filter(|n| n.ends_with(".rels"))
+        .cloned()
+        .collect();
     for name in &rels_names {
         let data = &files[name];
-        let Some(idx) = name.rfind("_rels/") else { continue };
+        let Some(idx) = name.rfind("_rels/") else {
+            continue;
+        };
         let folder = &name[..idx];
         let leaf = &name[idx + 6..];
         let owner_name = format!("{folder}{}", leaf.strip_suffix(".rels").unwrap_or(leaf));
@@ -868,7 +913,8 @@ mod tests {
 
     fn setup(tag: &str) -> (Connection, Vault, PathBuf) {
         let conn = open_memory().unwrap();
-        let base = std::env::temp_dir().join(format!("matn-office-test-{tag}-{}", std::process::id()));
+        let base =
+            std::env::temp_dir().join(format!("matn-office-test-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let vault = Vault::plain(base.join("vault")).unwrap();
         (conn, vault, base)
@@ -877,26 +923,46 @@ mod tests {
     #[test]
     fn bundled_acte_validates_and_roundtrips() {
         let (conn, vault, base) = setup("roundtrip");
-        let acte = matn_templates::bundled_template_bytes("acte").unwrap().to_vec();
+        let acte = matn_templates::bundled_template_bytes("acte")
+            .unwrap()
+            .to_vec();
 
         let report = validate_office_template("acte", &acte).unwrap();
         assert!(report.ok, "problems: {:?}", report.problems);
-        assert_eq!(office_template_status(&conn, &vault, "acte").unwrap().source, "default");
-        assert!(office_template_fingerprints(&conn, &vault).unwrap().is_empty());
+        assert_eq!(
+            office_template_status(&conn, &vault, "acte")
+                .unwrap()
+                .source,
+            "default"
+        );
+        assert!(office_template_fingerprints(&conn, &vault)
+            .unwrap()
+            .is_empty());
         assert!(download_office_template_bytes(&conn, &vault, "acte").is_err());
 
         let imported = import_office_template(&conn, &vault, "acte", &acte, "local").unwrap();
         assert_eq!(imported.status.office_state, "active");
         assert_eq!(imported.status.source, "office");
-        assert_eq!(effective_template_bytes(&conn, &vault, "acte").unwrap(), acte);
+        assert_eq!(
+            effective_template_bytes(&conn, &vault, "acte").unwrap(),
+            acte
+        );
         let fps = office_template_fingerprints(&conn, &vault).unwrap();
-        assert_eq!(fps.get("acte").map(|s| s.as_str()), Some(matn_domain::sha256_hex(&acte).as_str()));
-        assert_eq!(download_office_template_bytes(&conn, &vault, "acte").unwrap(), acte);
+        assert_eq!(
+            fps.get("acte").map(|s| s.as_str()),
+            Some(matn_domain::sha256_hex(&acte).as_str())
+        );
+        assert_eq!(
+            download_office_template_bytes(&conn, &vault, "acte").unwrap(),
+            acte
+        );
 
         let status = restore_default_template(&conn, &vault, "acte", "local").unwrap();
         assert_eq!(status.source, "default");
         assert_eq!(status.office_state, "none");
-        assert!(office_template_fingerprints(&conn, &vault).unwrap().is_empty());
+        assert!(office_template_fingerprints(&conn, &vault)
+            .unwrap()
+            .is_empty());
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -905,16 +971,33 @@ mod tests {
         let (conn, vault, base) = setup("reject");
         let report = validate_office_template("acte", b"not a zip at all").unwrap();
         assert!(!report.ok);
-        assert!(report.problems[0].starts_with("ملف DOCX غير سليم"), "unexpected: {:?}", report.problems);
-        assert!(import_office_template(&conn, &vault, "acte", b"not a zip at all", "local").is_err());
-        assert_eq!(office_template_status(&conn, &vault, "acte").unwrap().office_state, "none");
+        assert!(
+            report.problems[0].starts_with("ملف DOCX غير سليم"),
+            "unexpected: {:?}",
+            report.problems
+        );
+        assert!(
+            import_office_template(&conn, &vault, "acte", b"not a zip at all", "local").is_err()
+        );
+        assert_eq!(
+            office_template_status(&conn, &vault, "acte")
+                .unwrap()
+                .office_state,
+            "none"
+        );
 
         // Corrupt one byte mid-archive → CRC/structure failure, still rejected.
-        let mut corrupt = matn_templates::bundled_template_bytes("acte").unwrap().to_vec();
+        let mut corrupt = matn_templates::bundled_template_bytes("acte")
+            .unwrap()
+            .to_vec();
         let mid = corrupt.len() / 3;
         corrupt[mid] ^= 0xFF;
         let report = validate_office_template("acte", &corrupt).unwrap();
-        assert!(!report.ok, "corrupt payload unexpectedly validated: {:?}", report.problems);
+        assert!(
+            !report.ok,
+            "corrupt payload unexpectedly validated: {:?}",
+            report.problems
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 

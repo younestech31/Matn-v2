@@ -6,25 +6,66 @@
 pub mod party;
 
 pub use party::{
-    clean_line, format_summary, normalize_members, normalize_rep, snapshot_kind, Member, PartyView, Representative,
+    clean_line, format_summary, normalize_members, normalize_rep, snapshot_kind, Member, PartyView,
+    Representative,
 };
 
 use matn_arabic::GrammaticalCase;
 use std::collections::BTreeMap;
 
 pub const NATURAL_TAGS: [&str; 20] = [
-    "تشريف", "اللقب", "الاسم", "إبن", "الابن", "الام", "المزداد", "تاريخ", "مكان", "الوطني_حامل", "الهوية",
-    "الهوية_مفصلة", "الاصدار", "الاصدار_مفصل", "مهنة", "جنسية", "جنسية_كاملة", "القاطن", "العنوان", "اللاتينية",
+    "تشريف",
+    "اللقب",
+    "الاسم",
+    "إبن",
+    "الابن",
+    "الام",
+    "المزداد",
+    "تاريخ",
+    "مكان",
+    "الوطني_حامل",
+    "الهوية",
+    "الهوية_مفصلة",
+    "الاصدار",
+    "الاصدار_مفصل",
+    "مهنة",
+    "جنسية",
+    "جنسية_كاملة",
+    "القاطن",
+    "العنوان",
+    "اللاتينية",
 ];
 
 pub const LEGAL_TAGS: [&str; 15] = [
-    "الشكل", "الشكل_مختصر", "التسمية", "التسمية_فر", "المدة", "المقر", "رأس_المال", "رأس_المال_رقم", "السجل_مركز",
-    "السجل_تاريخ", "السجل_رقم", "التعريف_الجبائي", "المادة", "التعريف_الاحصائي", "الأنشطة_الاقتصادية",
+    "الشكل",
+    "الشكل_مختصر",
+    "التسمية",
+    "التسمية_فر",
+    "المدة",
+    "المقر",
+    "رأس_المال",
+    "رأس_المال_رقم",
+    "السجل_مركز",
+    "السجل_تاريخ",
+    "السجل_رقم",
+    "التعريف_الجبائي",
+    "المادة",
+    "التعريف_الاحصائي",
+    "الأنشطة_الاقتصادية",
 ];
 
 pub const VEHICLE_TAGS: [&str; 11] = [
-    "رقم_التسجيل", "النوع", "الصنف", "الطراز", "الرقم_التسلسلي", "الحمولة_المقيدة", "عدد_المقاعد", "القوة", "الطاقة",
-    "الهيكل", "سنة_اول_استعمال",
+    "رقم_التسجيل",
+    "النوع",
+    "الصنف",
+    "الطراز",
+    "الرقم_التسلسلي",
+    "الحمولة_المقيدة",
+    "عدد_المقاعد",
+    "القوة",
+    "الطاقة",
+    "الهيكل",
+    "سنة_اول_استعمال",
 ];
 
 pub const DEFAULT_NATURAL_TEMPLATE: &str = "السيد [تشريف] [الاسم] [اللقب] ابن [إبن] و [الام]، المزداد بتاريخ [تاريخ] بـ[مكان]، الحامل لبطاقة التعريف الوطنية رقم [الهوية]، مهنته [مهنة]، الجنسية [جنسية]، القاطن بـ[العنوان]";
@@ -105,7 +146,12 @@ pub fn format_money_2dp(value: f64) -> String {
         }
         grouped.push(ch);
     }
-    format!("{}{}.{:02}", if negative { "-" } else { "" }, grouped, cents)
+    format!(
+        "{}{}.{:02}",
+        if negative { "-" } else { "" },
+        grouped,
+        cents
+    )
 }
 
 /// Python `str(float)` for the amounts the tafqeet parser accepts
@@ -128,7 +174,9 @@ impl Person {
         if self.is_legal() {
             self.legal_name.clone()
         } else {
-            format!("{} {}", self.first_name, self.last_name).trim().to_string()
+            format!("{} {}", self.first_name, self.last_name)
+                .trim()
+                .to_string()
         }
     }
 
@@ -139,8 +187,8 @@ impl Person {
             out.insert(key.to_string(), value.to_string());
         };
         if self.is_legal() {
-            let capital_words = matn_arabic::amount_to_words(&python_float_str(self.capital))
-                .unwrap_or_default();
+            let capital_words =
+                matn_arabic::amount_to_words(&python_float_str(self.capital)).unwrap_or_default();
             put(&mut out, "الشكل", &self.legal_form);
             put(&mut out, "الشكل_مختصر", &self.legal_form);
             put(&mut out, "التسمية", &self.legal_name);
@@ -163,9 +211,18 @@ impl Person {
         } else {
             // Reference propagates the error on an invalid stored date;
             // an empty rendering keeps the merge usable instead.
-            matn_arabic::date_to_words(&self.birth_date, true, GrammaticalCase::Nom, true).unwrap_or_default()
+            matn_arabic::date_to_words(&self.birth_date, true, GrammaticalCase::Nom, true)
+                .unwrap_or_default()
         };
-        put(&mut out, "تشريف", if self.first_name.is_empty() { "" } else { "السيد" });
+        put(
+            &mut out,
+            "تشريف",
+            if self.first_name.is_empty() {
+                ""
+            } else {
+                "السيد"
+            },
+        );
         put(&mut out, "اللقب", &self.last_name);
         put(&mut out, "الاسم", &self.first_name);
         put(&mut out, "إبن", &self.father_name);
@@ -176,7 +233,11 @@ impl Person {
         put(&mut out, "مكان", &self.birth_place);
         put(&mut out, "الوطني_حامل", "الحامل لبطاقة التعريف الوطنية");
         put(&mut out, "الهوية", &self.id_number);
-        put(&mut out, "الهوية_مفصلة", &format!("بطاقة التعريف الوطنية رقم {}", self.id_number));
+        put(
+            &mut out,
+            "الهوية_مفصلة",
+            &format!("بطاقة التعريف الوطنية رقم {}", self.id_number),
+        );
         put(&mut out, "الاصدار", &self.id_issued_at);
         put(
             &mut out,
@@ -189,16 +250,30 @@ impl Person {
         );
         put(&mut out, "مهنة", &self.job);
         put(&mut out, "جنسية", &self.nationality);
-        put(&mut out, "جنسية_كاملة", &format!("الجنسية {}", self.nationality));
+        put(
+            &mut out,
+            "جنسية_كاملة",
+            &format!("الجنسية {}", self.nationality),
+        );
         put(&mut out, "القاطن", "القاطن بـ");
         put(&mut out, "العنوان", &self.address);
-        put(&mut out, "اللاتينية", &format!("{} {}", self.first_name, self.last_name).trim().to_string());
+        put(
+            &mut out,
+            "اللاتينية",
+            &format!("{} {}", self.first_name, self.last_name)
+                .trim()
+                .to_string(),
+        );
         out
     }
 
     /// Render the party paragraph model with this person's tags.
     pub fn paragraph(&self, template: Option<&str>) -> String {
-        let tpl = template.unwrap_or(if self.is_legal() { DEFAULT_LEGAL_TEMPLATE } else { DEFAULT_NATURAL_TEMPLATE });
+        let tpl = template.unwrap_or(if self.is_legal() {
+            DEFAULT_LEGAL_TEMPLATE
+        } else {
+            DEFAULT_NATURAL_TEMPLATE
+        });
         let mut out = tpl.to_string();
         for (name, value) in self.tags() {
             out = out.replace(&format!("[{name}]"), &value);
@@ -213,7 +288,9 @@ pub fn entity_tags(person: &Person, prefix: &str) -> BTreeMap<String, String> {
     if prefix.is_empty() {
         return tags;
     }
-    tags.into_iter().map(|(k, v)| (format!("{prefix}{k}"), v)).collect()
+    tags.into_iter()
+        .map(|(k, v)| (format!("{prefix}{k}"), v))
+        .collect()
 }
 
 #[cfg(test)]

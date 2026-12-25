@@ -65,7 +65,11 @@ fn diag_summary(d: &matn_validation::Diagnostic) -> DiagnosticSummary {
 
 pub fn render_report_summary(report: &RenderReport) -> RenderReportSummary {
     let sorted_set = |v: &[String]| -> Vec<String> {
-        v.iter().cloned().collect::<BTreeSet<_>>().into_iter().collect()
+        v.iter()
+            .cloned()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect()
     };
     RenderReportSummary {
         ok: report.ok(),
@@ -189,7 +193,9 @@ pub fn export_document(
     }
     let acte = actes::by_depot(conn, depot_id)?;
     if depot.is_indexed == 0 || acte.is_none() {
-        return Err(msg("يجب فهرسة العقد المعتمد في السجل قبل تصدير الوثائق الرسمية"));
+        return Err(msg(
+            "يجب فهرسة العقد المعتمد في السجل قبل تصدير الوثائق الرسمية",
+        ));
     }
     let acte = acte.unwrap();
     if template_key == "acte" {
@@ -212,9 +218,11 @@ pub fn export_document(
         )));
     }
     let summary = render_report_summary(&report);
-    let key = doc_type
-        .map(|s| s.to_string())
-        .unwrap_or_else(|| matn_templates::recipes::get_recipe(template_key).doc_type().to_string());
+    let key = doc_type.map(|s| s.to_string()).unwrap_or_else(|| {
+        matn_templates::recipes::get_recipe(template_key)
+            .doc_type()
+            .to_string()
+    });
 
     if !idem_key.is_empty() {
         if let Some(existing) = misc::generated_by_idem(conn, idem_key)? {
@@ -334,7 +342,8 @@ pub struct PdfExportOutcome {
 
 const PDF_NOTE_FAITHFUL: &str = "PDF مُحوّل عبر LibreOffice وهو مطابق للقالب — يُنصح بالتحقق النهائي \
 من الحقول والتنسيق عبر Microsoft Word على Windows قبل الاعتماد الرسمي.";
-const PDF_NOTE_PREVIEW: &str = "معاينة نصية غير رسمية فقط (fallback-text-rtl) — التنسيق ليس مطابقًا \
+const PDF_NOTE_PREVIEW: &str =
+    "معاينة نصية غير رسمية فقط (fallback-text-rtl) — التنسيق ليس مطابقًا \
 للقالب ولا يُسمح بتسليمها كأصل رسمي.";
 
 fn pdf_note(faithful: bool) -> String {
@@ -426,7 +435,9 @@ fn is_executable(p: &std::path::Path) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::metadata(p).map(|m| m.permissions().mode() & 0o111 != 0).unwrap_or(false)
+        std::fs::metadata(p)
+            .map(|m| m.permissions().mode() & 0o111 != 0)
+            .unwrap_or(false)
     }
     #[cfg(not(unix))]
     {
@@ -453,15 +464,17 @@ pub fn export_pdf(
     let (pdf, renderer) = to_pdf(&vault.read(&row.rel_path, None)?)?;
     let faithful = renderer == "libreoffice";
     if official_only && !faithful {
-        return Err(msg(
-            "التصدير الرسمي لملف PDF يتطلب محرّك تحويل معتمدًا \
+        return Err(msg("التصدير الرسمي لملف PDF يتطلب محرّك تحويل معتمدًا \
              (مرجع القبول النهائي: Microsoft Word على Windows، أو LibreOffice بعد التحقق). \
-             المُصيِّر النصي البديل مخصّص للمعاينة غير الرسمية فقط.",
-        ));
+             المُصيِّر النصي البديل مخصّص للمعاينة غير الرسمية فقط."));
     }
     let pdf_sha = matn_domain::sha256_hex(&pdf);
     let pdf_doc_type = format!("{}_pdf", row.doc_type);
-    let pdf_mode = if row.mode.is_empty() { "official".to_string() } else { row.mode.clone() };
+    let pdf_mode = if row.mode.is_empty() {
+        "official".to_string()
+    } else {
+        row.mode.clone()
+    };
     let (entity, entity_id) = match &acte {
         Some(a) => ("acte", a.id),
         None => ("depot", depot_id),
@@ -479,8 +492,7 @@ pub fn export_pdf(
                 &entity_id.to_string(),
                 &format!(
                     "renderer={renderer} faithful={} reuse uuid={}",
-                    faithful as u8,
-                    existing.uuid
+                    faithful as u8, existing.uuid
                 ),
                 "REQ-OPS-01",
                 VaultState::Open,
@@ -570,8 +582,7 @@ pub struct GeneratedFileLocation {
 }
 
 fn require_opaque_row(conn: &Connection, generated_id: i64) -> Result<misc::GeneratedFileRow> {
-    let row = misc::generated_get(conn, generated_id)?
-        .ok_or_else(|| msg("ملف غير موجود"))?;
+    let row = misc::generated_get(conn, generated_id)?.ok_or_else(|| msg("ملف غير موجود"))?;
     if !matn_domain::vault_names::generated_name_is_opaque(&row.rel_path) {
         return Err(msg("مسار غير مطابق لسياسة التخزين (SEC-01)"));
     }
@@ -588,7 +599,11 @@ pub fn get_generated_file_location(
         id: row.id,
         depot_id: row.depot_id,
         doc_type: row.doc_type.clone(),
-        mode: if row.mode.is_empty() { "official".to_string() } else { row.mode.clone() },
+        mode: if row.mode.is_empty() {
+            "official".to_string()
+        } else {
+            row.mode.clone()
+        },
         original_name: row.original_name.clone(),
         sha256: row.sha256.clone(),
         bytes: row.bytes,
@@ -630,75 +645,88 @@ mod tests {
     /// Depot + draft with the [البائع] person variable filled and the
     /// working-copy fingerprint recorded (approvable, not yet approved).
     fn seed_drafted(conn: &Connection, vault: &Vault) -> (i64, i64) {
-        persons::create(conn, &persons::PersonRow {
-            id: 0,
-            kind: "natural".to_string(),
-            first_name: "أحمد".to_string(),
-            last_name: "بن يوسف".to_string(),
-            father_name: String::new(),
-            mother_name: String::new(),
-            birth_date: "1990-01-01".to_string(),
-            birth_place: "وهران".to_string(),
-            id_number: "123".to_string(),
-            id_issued_at: String::new(),
-            job: String::new(),
-            nationality: "جزائرية".to_string(),
-            address: String::new(),
-            legal_form: String::new(),
-            legal_name: String::new(),
-            legal_address: String::new(),
-            rc_number: String::new(),
-            rc_date: String::new(),
-            nif: String::new(),
-            capital: 0.0,
-            nae: String::new(),
-            created_at: "2026-03-01T00:00:00Z".to_string(),
-        })
+        persons::create(
+            conn,
+            &persons::PersonRow {
+                id: 0,
+                kind: "natural".to_string(),
+                first_name: "أحمد".to_string(),
+                last_name: "بن يوسف".to_string(),
+                father_name: String::new(),
+                mother_name: String::new(),
+                birth_date: "1990-01-01".to_string(),
+                birth_place: "وهران".to_string(),
+                id_number: "123".to_string(),
+                id_issued_at: String::new(),
+                job: String::new(),
+                nationality: "جزائرية".to_string(),
+                address: String::new(),
+                legal_form: String::new(),
+                legal_name: String::new(),
+                legal_address: String::new(),
+                rc_number: String::new(),
+                rc_date: String::new(),
+                nif: String::new(),
+                capital: 0.0,
+                nae: String::new(),
+                created_at: "2026-03-01T00:00:00Z".to_string(),
+            },
+        )
         .unwrap();
-        conn.execute("INSERT INTO type_acte(id, label_ar) VALUES(1, 'بيع عقار')", []).unwrap();
-        misc::save_office(conn, &misc::OfficeRow {
-            id: 1,
-            name_ar: "مكتب الأستاذ".to_string(),
-            name_fr: "Office du Notaire".to_string(),
-            addr_ar: "الجزائر العاصمة".to_string(),
-            addr_fr: String::new(),
-            wilaya: "الجزائر".to_string(),
-            baladia: "الجزائر الوسطى".to_string(),
-            tasjil_office: "001".to_string(),
-            tel: "021000000".to_string(),
-            fax: String::new(),
-            mail: String::new(),
-            letters_ar: String::new(),
-            letters_fr: String::new(),
-            num_pattern: "{num}/{year}".to_string(),
-            num_pad: 0,
-            allow_duplicate: 0,
-        })
+        conn.execute(
+            "INSERT INTO type_acte(id, label_ar) VALUES(1, 'بيع عقار')",
+            [],
+        )
         .unwrap();
-        let depot_id = depots::create(conn, &depots::DepotRow {
-            id: 0,
-            ref_no: 1,
-            year: 2026,
-            received_at: "2026-03-01".to_string(),
-            party1: "أحمد بن يوسف".to_string(),
-            party2: "محمد".to_string(),
-            phone1: String::new(),
-            phone2: String::new(),
-            type_acte_id: 1,
-            declared_value: 500000.0,
-            priority: 0,
-            assigned_to: String::new(),
-            note: String::new(),
-            complete: 0,
-            signature_at: String::new(),
-            state: "DRAFTED".to_string(),
-            created_at: "2026-03-01T00:00:00Z".to_string(),
-            is_approved: 0,
-            approved_at: String::new(),
-            is_indexed: 0,
-            indexed_at: String::new(),
-            signing_date_rule: String::new(),
-        })
+        misc::save_office(
+            conn,
+            &misc::OfficeRow {
+                id: 1,
+                name_ar: "مكتب الأستاذ".to_string(),
+                name_fr: "Office du Notaire".to_string(),
+                addr_ar: "الجزائر العاصمة".to_string(),
+                addr_fr: String::new(),
+                wilaya: "الجزائر".to_string(),
+                baladia: "الجزائر الوسطى".to_string(),
+                tasjil_office: "001".to_string(),
+                tel: "021000000".to_string(),
+                fax: String::new(),
+                mail: String::new(),
+                letters_ar: String::new(),
+                letters_fr: String::new(),
+                num_pattern: "{num}/{year}".to_string(),
+                num_pad: 0,
+                allow_duplicate: 0,
+            },
+        )
+        .unwrap();
+        let depot_id = depots::create(
+            conn,
+            &depots::DepotRow {
+                id: 0,
+                ref_no: 1,
+                year: 2026,
+                received_at: "2026-03-01".to_string(),
+                party1: "أحمد بن يوسف".to_string(),
+                party2: "محمد".to_string(),
+                phone1: String::new(),
+                phone2: String::new(),
+                type_acte_id: 1,
+                declared_value: 500000.0,
+                priority: 0,
+                assigned_to: String::new(),
+                note: String::new(),
+                complete: 0,
+                signature_at: String::new(),
+                state: "DRAFTED".to_string(),
+                created_at: "2026-03-01T00:00:00Z".to_string(),
+                is_approved: 0,
+                approved_at: String::new(),
+                is_indexed: 0,
+                indexed_at: String::new(),
+                signing_date_rule: String::new(),
+            },
+        )
         .unwrap();
         let draft = drafts::ensure_by_depot(
             conn,
@@ -746,7 +774,10 @@ mod tests {
         assert_eq!(out.doc_type, "acte");
         assert_eq!(out.idem_key.as_deref(), Some(""));
         assert!(out.report.ok, "report: {:?}", out.report);
-        assert_eq!(depots::get(&conn, depot_id).unwrap().unwrap().state, "EXPORTED");
+        assert_eq!(
+            depots::get(&conn, depot_id).unwrap().unwrap().state,
+            "EXPORTED"
+        );
 
         // Byte-identical re-export reuses the stored file.
         let again = export_document(&conn, &vault, depot_id, "acte", None, "", "local").unwrap();
@@ -824,7 +855,10 @@ mod tests {
             },
         )
         .unwrap();
-        assert!(get_generated_file_location(&conn, bad_id).unwrap_err().to_string().contains("SEC-01"));
+        assert!(get_generated_file_location(&conn, bad_id)
+            .unwrap_err()
+            .to_string()
+            .contains("SEC-01"));
         assert!(open_file_bytes(&conn, &vault, bad_id).is_err());
         assert!(get_generated_file_location(&conn, 999_999).is_err());
 

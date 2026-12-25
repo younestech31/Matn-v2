@@ -9,7 +9,15 @@
 use crate::editor_ops::{parse_clauses, serialize_clauses, ClauseDict};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const SENSITIVE_VTYPES: [&str; 7] = ["person", "witness", "legal_person", "amount", "date_letters", "date_digits", "area"];
+pub const SENSITIVE_VTYPES: [&str; 7] = [
+    "person",
+    "witness",
+    "legal_person",
+    "amount",
+    "date_letters",
+    "date_digits",
+    "area",
+];
 
 const DUP_PREPS: [&str; 8] = ["في", "من", "على", "إلى", "عن", "أن", "أو", "مع"];
 
@@ -66,7 +74,8 @@ fn split_protected(text: &str) -> Vec<(String, bool)> {
             if let Some(close_rel) = text[i + 1..].find(']') {
                 let inner = &text[i + 1..i + 1 + close_rel];
                 let inner_chars = inner.chars().count();
-                if (1..=60).contains(&inner_chars) && !inner.contains('[') && !inner.contains('\n') {
+                if (1..=60).contains(&inner_chars) && !inner.contains('[') && !inner.contains('\n')
+                {
                     if cur_start < i {
                         parts.push((text[cur_start..i].to_string(), false));
                     }
@@ -167,7 +176,12 @@ fn clean_line(line: &str) -> String {
 
 /// ضبط المسافات وعلامات الترقيم العربية (خارج الرموز المحمية).
 pub fn clean_spacing(text: &str) -> String {
-    map_outside_tokens(text, &|seg: &str| seg.split('\n').map(clean_line).collect::<Vec<_>>().join("\n"))
+    map_outside_tokens(text, &|seg: &str| {
+        seg.split('\n')
+            .map(clean_line)
+            .collect::<Vec<_>>()
+            .join("\n")
+    })
 }
 
 /// حذف تكرار حرف الجر أو الأداة المتجاور (مثل «في في» → «في»).
@@ -247,7 +261,10 @@ struct AgreementNote {
     message: String,
 }
 
-fn check_group_agreement(body: &str, bound_roles: &BTreeMap<String, BoundRole>) -> Vec<AgreementNote> {
+fn check_group_agreement(
+    body: &str,
+    bound_roles: &BTreeMap<String, BoundRole>,
+) -> Vec<AgreementNote> {
     const PATTERNS: [(&str, &str, &str); 6] = [
         ("seller", "البائع", "البائعون / البائعين"),
         ("buyer", "المشتري", "المشترون / المشترين"),
@@ -259,7 +276,9 @@ fn check_group_agreement(body: &str, bound_roles: &BTreeMap<String, BoundRole>) 
     let mut notes = Vec::new();
     for (_key, singular, suggested) in PATTERNS {
         let bare = singular.strip_prefix("ال").unwrap_or(singular);
-        let has_group = bound_roles.values().any(|b| b.snapshot_kind == "group" && b.role_label.contains(bare));
+        let has_group = bound_roles
+            .values()
+            .any(|b| b.snapshot_kind == "group" && b.role_label.contains(bare));
         if has_group && body.contains(singular) {
             notes.push(AgreementNote {
                 singular,
@@ -278,7 +297,10 @@ fn check_group_agreement(body: &str, bound_roles: &BTreeMap<String, BoundRole>) 
 // ---------------------------------------------------------------------------
 
 fn clause_var_names(body: &str) -> Vec<String> {
-    crate::bracket_tokens(body).iter().map(|t| t.name.clone()).collect()
+    crate::bracket_tokens(body)
+        .iter()
+        .map(|t| t.name.clone())
+        .collect()
 }
 
 pub fn analyze(
@@ -288,7 +310,16 @@ pub fn analyze(
 ) -> LinguistReport {
     let vtype_by_name: BTreeMap<String, String> = variables
         .iter()
-        .map(|v| (v.name.clone(), if v.vtype.is_empty() { "text".to_string() } else { v.vtype.clone() }))
+        .map(|v| {
+            (
+                v.name.clone(),
+                if v.vtype.is_empty() {
+                    "text".to_string()
+                } else {
+                    v.vtype.clone()
+                },
+            )
+        })
         .collect();
     let bound_set: BTreeSet<&str> = bound_roles.keys().map(|k| k.as_str()).collect();
     let clauses = parse_clauses(markdown);
@@ -342,7 +373,9 @@ pub fn analyze(
                 kind: "repetition".into(),
                 severity: "suggest".into(),
                 title: "حذف تكرار حرف الجر أو الأداة".into(),
-                reason: "تم رصد تكرار متجاور (مثل «في في» أو «من من») مع إبقاء [المتغيرات] دون مساس.".into(),
+                reason:
+                    "تم رصد تكرار متجاور (مثل «في في» أو «من من») مع إبقاء [المتغيرات] دون مساس."
+                        .into(),
                 before: body.clone(),
                 after: dedup_fixed,
                 sensitive,
@@ -429,8 +462,14 @@ mod tests {
 
     fn vars() -> Vec<VariableTypeInfo> {
         vec![
-            VariableTypeInfo { name: "الثمن".into(), vtype: "amount".into() },
-            VariableTypeInfo { name: "البائع".into(), vtype: "person".into() },
+            VariableTypeInfo {
+                name: "الثمن".into(),
+                vtype: "amount".into(),
+            },
+            VariableTypeInfo {
+                name: "البائع".into(),
+                vtype: "person".into(),
+            },
         ]
     }
 
@@ -446,11 +485,17 @@ mod tests {
         assert_eq!(s0.kind, "punctuation");
         assert!(s0.sensitive);
         assert_eq!(s0.sensitive_labels, vec!["البائع", "الثمن"]);
-        assert_eq!(s0.after, "حضر السيد [البائع] في في وهران، ثم قبض الثمن [الثمن].");
+        assert_eq!(
+            s0.after,
+            "حضر السيد [البائع] في في وهران، ثم قبض الثمن [الثمن]."
+        );
 
         let s1 = &report.suggestions[1];
         assert_eq!(s1.id, "c0:repetition");
-        assert_eq!(s1.after, "حضر السيد  [البائع] في وهران ،ثم قبض الثمن [الثمن].");
+        assert_eq!(
+            s1.after,
+            "حضر السيد  [البائع] في وهران ،ثم قبض الثمن [الثمن]."
+        );
 
         let s2 = &report.suggestions[2];
         assert_eq!(s2.id, "c1:punctuation");
@@ -465,7 +510,8 @@ mod tests {
         assert_eq!(n, 2);
         assert_eq!(out, "# حضر\nحضر السيد [البائع] في وهران، ثم قبض الثمن [الثمن].\n\n# أحكام\nنص من منظم  مع زيادة.\n");
 
-        let err = apply_suggestions(MD, &["c0:punctuation".to_string()], false, &vars()).unwrap_err();
+        let err =
+            apply_suggestions(MD, &["c0:punctuation".to_string()], false, &vars()).unwrap_err();
         assert_eq!(err, "الاقتراح في «حضر» يمسّ بندًا حساسًا — يتطلب تأكيدًا صريحًا.");
     }
 
@@ -474,7 +520,10 @@ mod tests {
         let mut bound = BTreeMap::new();
         bound.insert(
             "party1".to_string(),
-            BoundRole { snapshot_kind: "group".into(), role_label: "البائعون".into() },
+            BoundRole {
+                snapshot_kind: "group".into(),
+                role_label: "البائعون".into(),
+            },
         );
         let report = analyze("# أ\nحضر البائع اليوم", &[], &bound);
         assert_eq!(report.suggestions.len(), 1);
@@ -488,7 +537,13 @@ mod tests {
     #[test]
     fn protected_tokens_untouched() {
         // Double spaces inside [..] and ** are never modified.
-        assert_eq!(clean_spacing("نص [اسم  متغير] و **نص  مهم** عادي"), "نص [اسم  متغير] و **نص  مهم** عادي");
-        assert_eq!(dedup_prepositions("[في في] في في المدينة"), "[في في] في المدينة");
+        assert_eq!(
+            clean_spacing("نص [اسم  متغير] و **نص  مهم** عادي"),
+            "نص [اسم  متغير] و **نص  مهم** عادي"
+        );
+        assert_eq!(
+            dedup_prepositions("[في في] في في المدينة"),
+            "[في في] في المدينة"
+        );
     }
 }

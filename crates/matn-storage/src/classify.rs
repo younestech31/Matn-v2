@@ -12,13 +12,38 @@
 
 /// Sealed columns per table (reference `PII_COLUMNS`).
 pub const PII_COLUMNS: &[(&str, &[&str])] = &[
-    ("depot", &["party1", "party2", "phone1", "phone2", "note", "assigned_to"]),
+    (
+        "depot",
+        &[
+            "party1",
+            "party2",
+            "phone1",
+            "phone2",
+            "note",
+            "assigned_to",
+        ],
+    ),
     (
         "person",
         &[
-            "first_name", "last_name", "father_name", "mother_name", "birth_date", "birth_place", "id_number",
-            "id_issued_at", "address", "legal_name", "legal_address", "rc_number", "rc_date", "nif", "nae", "job",
-            "nationality", "legal_form",
+            "first_name",
+            "last_name",
+            "father_name",
+            "mother_name",
+            "birth_date",
+            "birth_place",
+            "id_number",
+            "id_issued_at",
+            "address",
+            "legal_name",
+            "legal_address",
+            "rc_number",
+            "rc_date",
+            "nif",
+            "nae",
+            "job",
+            "nationality",
+            "legal_form",
         ],
     ),
     ("vehicle", &["plate", "serial"]),
@@ -44,8 +69,20 @@ pub const PII_COLUMNS: &[(&str, &[&str])] = &[
 /// `NO_PII_TABLES`). A new table must be classified in one list or the
 /// other before it ships.
 pub const NO_PII_TABLES: &[&str] = &[
-    "meta", "office", "role_permission", "type_acte", "doc_required", "acte", "act_modele", "clause",
-    "archive_item", "archive_seal", "template_registry", "settings", "numbering_head", "working_copy",
+    "meta",
+    "office",
+    "role_permission",
+    "type_acte",
+    "doc_required",
+    "acte",
+    "act_modele",
+    "clause",
+    "archive_item",
+    "archive_seal",
+    "template_registry",
+    "settings",
+    "numbering_head",
+    "working_copy",
 ];
 
 /// Tables readable while locked without revealing secrets: sealed
@@ -61,7 +98,11 @@ pub const LOCKED_SAFE_ACTIONS: [&str; 2] = ["crypto.unlock_failed", "crypto.unlo
 
 /// Sealed columns of a table (empty for PII-free tables).
 pub fn sealed_columns(table: &str) -> &'static [&'static str] {
-    PII_COLUMNS.iter().find(|(t, _)| *t == table).map(|(_, cols)| *cols).unwrap_or(&[])
+    PII_COLUMNS
+        .iter()
+        .find(|(t, _)| *t == table)
+        .map(|(_, cols)| *cols)
+        .unwrap_or(&[])
 }
 
 /// True when the table is classified either way (inventory gate).
@@ -71,10 +112,35 @@ pub fn is_classified(table: &str) -> bool {
 
 /// User tables present in the v8 schema that must be classified.
 pub const SCHEMA_TABLES: &[&str] = &[
-    "act_modele", "acte", "app_user", "archive_item", "archive_seal", "attestation", "audit_log", "brouillon",
-    "brouillon_variable", "clause", "delivery", "depot", "depot_document", "depot_followup", "doc_required",
-    "generated_file", "integration_ref", "meta", "numbering_head", "office", "person", "revision",
-    "role_permission", "settings", "signing_date", "template_registry", "type_acte", "vehicle", "working_copy",
+    "act_modele",
+    "acte",
+    "app_user",
+    "archive_item",
+    "archive_seal",
+    "attestation",
+    "audit_log",
+    "brouillon",
+    "brouillon_variable",
+    "clause",
+    "delivery",
+    "depot",
+    "depot_document",
+    "depot_followup",
+    "doc_required",
+    "generated_file",
+    "integration_ref",
+    "meta",
+    "numbering_head",
+    "office",
+    "person",
+    "revision",
+    "role_permission",
+    "settings",
+    "signing_date",
+    "template_registry",
+    "type_acte",
+    "vehicle",
+    "working_copy",
 ];
 
 /// Whether a cell is sealed at rest (reference `encrypt_row` filter:

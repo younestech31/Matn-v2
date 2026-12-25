@@ -21,8 +21,8 @@ use crate::docx_engine::{crc32, zip_entry_data, zip_read_entries, ZipEntry};
 use matn_storage::audit::{append as audit_append, VaultState};
 use matn_storage::crypto::{
     b64_decode, is_sealed, pack_backup_container, unpack_backup_container, Keyring,
-    KDF_ITERATIONS_DEFAULT, SETTINGS_ENABLED, SETTINGS_KDF, SETTINGS_SALT, SETTINGS_WRAPPED,
-    MAGIC_BACKUP,
+    KDF_ITERATIONS_DEFAULT, MAGIC_BACKUP, SETTINGS_ENABLED, SETTINGS_KDF, SETTINGS_SALT,
+    SETTINGS_WRAPPED,
 };
 use matn_storage::error::{Result, StorageError};
 use matn_storage::json::{stringify_pretty, JsonValue};
@@ -73,10 +73,16 @@ fn unique_suffix() -> u128 {
 /// Consistent point-in-time DB image + per-table counts (mirror of
 /// `_db_snapshot`).
 fn db_snapshot(conn: &Connection) -> Result<(Vec<u8>, Vec<(String, i64)>)> {
-    let tmp: PathBuf =
-        std::env::temp_dir().join(format!("matn-backup-{}-{}.db", std::process::id(), unique_suffix()));
+    let tmp: PathBuf = std::env::temp_dir().join(format!(
+        "matn-backup-{}-{}.db",
+        std::process::id(),
+        unique_suffix()
+    ));
     let _ = std::fs::remove_file(&tmp);
-    conn.execute("VACUUM INTO ?1", rusqlite::params![tmp.to_string_lossy().into_owned()])?;
+    conn.execute(
+        "VACUUM INTO ?1",
+        rusqlite::params![tmp.to_string_lossy().into_owned()],
+    )?;
     let payload = std::fs::read(&tmp).map_err(io_msg)?;
     let snap = Connection::open(&tmp)?;
     let mut counts: Vec<(String, i64)> = Vec::new();
@@ -149,7 +155,9 @@ fn backup_material(conn: &Connection, keyring: &Keyring) -> Result<Option<Backup
         return Ok(None);
     }
     if !keyring.configured(conn)? {
-        return Err(msg("إعداد التشفير غير مكتمل؛ رُفض إنشاء نسخة احتياطية لحماية البيانات"));
+        return Err(msg(
+            "إعداد التشفير غير مكتمل؛ رُفض إنشاء نسخة احتياطية لحماية البيانات",
+        ));
     }
 
     // A configured keyring must be unlocked in this process. Do not accept
@@ -168,15 +176,25 @@ fn backup_material(conn: &Connection, keyring: &Keyring) -> Result<Option<Backup
     let salt = b64_decode(&salt_b64)?;
     let wrapped_dek = b64_decode(&wrapped_b64)?;
     if salt.len() != 16 || !is_sealed(&wrapped_dek) {
-        return Err(msg("إعدادات تشفير الخزنة تالفة؛ رُفض إنشاء النسخة الاحتياطية"));
+        return Err(msg(
+            "إعدادات تشفير الخزنة تالفة؛ رُفض إنشاء النسخة الاحتياطية",
+        ));
     }
 
     let iterations = misc::setting_get(conn, SETTINGS_KDF, None)?
-        .and_then(|raw| raw.split_once('$').and_then(|(_, tail)| tail.parse::<u32>().ok()))
+        .and_then(|raw| {
+            raw.split_once('$')
+                .and_then(|(_, tail)| tail.parse::<u32>().ok())
+        })
         .filter(|value| *value >= 1000)
         .unwrap_or(KDF_ITERATIONS_DEFAULT);
 
-    Ok(Some(BackupMaterial { dek, salt, wrapped_dek, iterations }))
+    Ok(Some(BackupMaterial {
+        dek,
+        salt,
+        wrapped_dek,
+        iterations,
+    }))
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -222,7 +240,10 @@ pub fn backup(
                       data: Vec<u8>| {
         manifest.push(JsonValue::Object(vec![
             ("path".to_string(), JsonValue::String(name.to_string())),
-            ("sha256".to_string(), JsonValue::String(matn_domain::sha256_hex(&data))),
+            (
+                "sha256".to_string(),
+                JsonValue::String(matn_domain::sha256_hex(&data)),
+            ),
             ("bytes".to_string(), JsonValue::Number(data.len() as f64)),
         ]));
         entries.push((name.to_string(), data));
@@ -239,18 +260,31 @@ pub fn backup(
             Err(_) => match path.strip_prefix(&vault_root) {
                 Ok(r) => {
                     let name = format!("vault/{}", r.to_string_lossy().replace('\\', "/"));
-                    push_entry(&mut entries, &mut manifest, &name, std::fs::read(&path).map_err(io_msg)?);
+                    push_entry(
+                        &mut entries,
+                        &mut manifest,
+                        &name,
+                        std::fs::read(&path).map_err(io_msg)?,
+                    );
                     continue;
                 }
                 Err(_) => continue,
             },
         };
         let name = rel.to_string_lossy().replace('\\', "/");
-        push_entry(&mut entries, &mut manifest, &name, std::fs::read(&path).map_err(io_msg)?);
+        push_entry(
+            &mut entries,
+            &mut manifest,
+            &name,
+            std::fs::read(&path).map_err(io_msg)?,
+        );
     }
 
     let counts_obj = JsonValue::Object(
-        counts.iter().map(|(k, v)| (k.clone(), JsonValue::Number(*v as f64))).collect(),
+        counts
+            .iter()
+            .map(|(k, v)| (k.clone(), JsonValue::Number(*v as f64)))
+            .collect(),
     );
     let manifest_doc = JsonValue::Object(vec![
         ("files".to_string(), JsonValue::Array(manifest.clone())),
@@ -259,7 +293,10 @@ pub fn backup(
             "schema_version".to_string(),
             JsonValue::String(matn_storage::SCHEMA_VERSION.to_string()),
         ),
-        ("created_at".to_string(), JsonValue::String(matn_storage::utcnow())),
+        (
+            "created_at".to_string(),
+            JsonValue::String(matn_storage::utcnow()),
+        ),
     ]);
     entries.push((
         "manifest.json".to_string(),
@@ -271,20 +308,24 @@ pub fn backup(
     let (out_bytes, encrypted, warning) = if let Some(c) = crypto.as_ref() {
         let meta = JsonValue::Object(vec![
             ("files".to_string(), JsonValue::Number(files_count as f64)),
-            ("created_at".to_string(), JsonValue::String(matn_storage::utcnow())),
-            ("scheme_db".to_string(), JsonValue::String("field-level".to_string())),
+            (
+                "created_at".to_string(),
+                JsonValue::String(matn_storage::utcnow()),
+            ),
+            (
+                "scheme_db".to_string(),
+                JsonValue::String("field-level".to_string()),
+            ),
         ]);
-        let container = pack_backup_container(
-            &c.dek,
-            &c.salt,
-            &c.wrapped_dek,
-            c.iterations,
-            &inner,
-            &meta,
-        )?;
+        let container =
+            pack_backup_container(&c.dek, &c.salt, &c.wrapped_dek, c.iterations, &inner, &meta)?;
         (container, true, None)
     } else {
-        (inner, false, Some("نسخة غير مشفّرة: التشفير غير مفعّل أصلًا في هذه القاعدة".to_string()))
+        (
+            inner,
+            false,
+            Some("نسخة غير مشفّرة: التشفير غير مفعّل أصلًا في هذه القاعدة".to_string()),
+        )
     };
     std::fs::write(dest, &out_bytes).map_err(io_msg)?;
     let dest_name = dest
@@ -297,7 +338,10 @@ pub fn backup(
         "system.backup",
         "system",
         "0",
-        &format!("{dest_name} files={files_count} encrypted={}", encrypted as u8),
+        &format!(
+            "{dest_name} files={files_count} encrypted={}",
+            encrypted as u8
+        ),
         "REQ-OPS-01",
         VaultState::Open,
     )?;
@@ -339,11 +383,7 @@ fn dir_is_empty(p: &Path) -> bool {
 fn target_unavailable(target: &Path) -> bool {
     let md = std::fs::symlink_metadata(target);
     match md {
-        Ok(m) => {
-            m.file_type().is_symlink()
-                || !target.is_dir()
-                || !dir_is_empty(target)
-        }
+        Ok(m) => m.file_type().is_symlink() || !target.is_dir() || !dir_is_empty(target),
         Err(_) => false,
     }
 }
@@ -353,12 +393,13 @@ fn safe_restore_name(name: &str) -> bool {
         return false;
     }
     let parts: Vec<&str> = name.split('/').collect();
-    if !parts.iter().all(|p| !p.is_empty() && *p != "." && *p != ".." && !p.contains(':')) {
+    if !parts
+        .iter()
+        .all(|p| !p.is_empty() && *p != "." && *p != ".." && !p.contains(':'))
+    {
         return false;
     }
-    name == "engine.db"
-        || name == "manifest.json"
-        || (parts.len() >= 2 && parts[0] == "vault")
+    name == "engine.db" || name == "manifest.json" || (parts.len() >= 2 && parts[0] == "vault")
 }
 
 struct CentralEntry {
@@ -408,7 +449,12 @@ fn read_central_directory(blob: &[u8]) -> std::result::Result<Vec<CentralEntry>,
             return Err(());
         }
         let name = String::from_utf8_lossy(&blob[off + 46..off + 46 + nlen]).into_owned();
-        out.push(CentralEntry { name, flags, uncomp_size, external_attr });
+        out.push(CentralEntry {
+            name,
+            flags,
+            uncomp_size,
+            external_attr,
+        });
         off += 46 + nlen + elen + clen;
     }
     Ok(out)
@@ -447,7 +493,9 @@ fn verify_restored_content(
         if *want < 0 {
             continue;
         }
-        match con.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get::<_, i64>(0)) {
+        match con.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| {
+            r.get::<_, i64>(0)
+        }) {
             Ok(got) => {
                 counts.push((table.clone(), got));
                 if got != *want {
@@ -462,7 +510,11 @@ fn verify_restored_content(
 
 /// Validate a complete backup archive in an isolated staging
 /// directory, then publish it atomically-ish to an empty target.
-pub fn restore_backup(src: &Path, target_dir: &Path, passphrase: Option<&str>) -> Result<RestoreOutcome> {
+pub fn restore_backup(
+    src: &Path,
+    target_dir: &Path,
+    passphrase: Option<&str>,
+) -> Result<RestoreOutcome> {
     if target_unavailable(target_dir) {
         // symlink_metadata Ok but unavailable OR target path itself is a
         // symlink (target_unavailable covers both via symlink_metadata).
@@ -534,16 +586,15 @@ fn restore_from_zip(inner: &[u8], header: JsonValue, target_dir: &Path) -> Resul
     if manifest_entry.uncomp_size > MAX_MANIFEST_BYTES {
         return Err(msg("بيان محتويات النسخة كبير جدًا"));
     }
-    let extract =
-        |name: &str, locals: &[ZipEntry]| -> std::result::Result<Vec<u8>, StorageError> {
-            let idx = local_by_name.get(name).ok_or_else(restore_generic)?;
-            let entry = &locals[*idx];
-            let data = zip_entry_data(entry).map_err(|_| restore_generic())?;
-            if crc32(&data) != entry.crc {
-                return Err(restore_generic());
-            }
-            Ok(data)
-        };
+    let extract = |name: &str, locals: &[ZipEntry]| -> std::result::Result<Vec<u8>, StorageError> {
+        let idx = local_by_name.get(name).ok_or_else(restore_generic)?;
+        let entry = &locals[*idx];
+        let data = zip_entry_data(entry).map_err(|_| restore_generic())?;
+        if crc32(&data) != entry.crc {
+            return Err(restore_generic());
+        }
+        Ok(data)
+    };
     let manifest_raw = extract("manifest.json", &locals)?;
     let manifest_text = String::from_utf8_lossy(&manifest_raw).into_owned();
     let parsed = matn_storage::json::parse(&manifest_text).map_err(|_| restore_generic())?;
@@ -558,7 +609,14 @@ fn restore_from_zip(inner: &[u8], header: JsonValue, target_dir: &Path) -> Resul
                 Some(JsonValue::Object(pairs)) => pairs
                     .iter()
                     .map(|(k, v)| {
-                        (k.clone(), if matches!(v, JsonValue::Null) { None } else { json_int(v) })
+                        (
+                            k.clone(),
+                            if matches!(v, JsonValue::Null) {
+                                None
+                            } else {
+                                json_int(v)
+                            },
+                        )
                     })
                     .collect(),
                 Some(_) => return Err(msg("بيان محتويات النسخة غير صالح")),
@@ -581,7 +639,11 @@ fn restore_from_zip(inner: &[u8], header: JsonValue, target_dir: &Path) -> Resul
                 .to_string();
             (items, counts, sv)
         }
-        JsonValue::Array(a) => (a.clone(), Vec::<(String, Option<i64>)>::new(), String::new()),
+        JsonValue::Array(a) => (
+            a.clone(),
+            Vec::<(String, Option<i64>)>::new(),
+            String::new(),
+        ),
         _ => return Err(msg("بيان محتويات النسخة غير صالح")),
     };
     let mut files: Vec<(String, JsonValue)> = Vec::new();
@@ -589,12 +651,17 @@ fn restore_from_zip(inner: &[u8], header: JsonValue, target_dir: &Path) -> Resul
     for item in &manifest_items {
         let bad = || msg("بيان محتويات النسخة يتضمن ملفًا غير صالح أو مكررًا");
         let name = item.get("path").and_then(|v| v.as_str()).ok_or_else(bad)?;
-        let digest = item.get("sha256").and_then(|v| v.as_str()).ok_or_else(bad)?;
+        let digest = item
+            .get("sha256")
+            .and_then(|v| v.as_str())
+            .ok_or_else(bad)?;
         if !safe_restore_name(name)
             || name == "manifest.json"
             || files_set.contains(name)
             || digest.len() != 64
-            || !digest.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+            || !digest
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
         {
             return Err(bad());
         }
@@ -604,7 +671,11 @@ fn restore_from_zip(inner: &[u8], header: JsonValue, target_dir: &Path) -> Resul
     let mut expected_names: BTreeSet<String> = files_set.clone();
     expected_names.insert("manifest.json".to_string());
     if !files_set.contains("engine.db")
-        || name_set != expected_names.iter().map(|s| s.as_str()).collect::<BTreeSet<_>>()
+        || name_set
+            != expected_names
+                .iter()
+                .map(|s| s.as_str())
+                .collect::<BTreeSet<_>>()
     {
         return Err(msg("أعضاء النسخة لا تطابق بيان المحتويات"));
     }
@@ -615,11 +686,16 @@ fn restore_from_zip(inner: &[u8], header: JsonValue, target_dir: &Path) -> Resul
         .map(|p| p.to_path_buf())
         .unwrap_or_else(|| PathBuf::from("."));
     std::fs::create_dir_all(&parent).map_err(|_| restore_generic())?;
-    let stage_root = parent.join(format!(".matn-restore-{}-{}", std::process::id(), unique_suffix()));
+    let stage_root = parent.join(format!(
+        ".matn-restore-{}-{}",
+        std::process::id(),
+        unique_suffix()
+    ));
     let contents = stage_root.join("contents");
     let staged = (|| -> Result<()> {
         std::fs::create_dir_all(&contents).map_err(|_| restore_generic())?;
-        std::fs::write(contents.join("manifest.json"), &manifest_raw).map_err(|_| restore_generic())?;
+        std::fs::write(contents.join("manifest.json"), &manifest_raw)
+            .map_err(|_| restore_generic())?;
         for (name, item) in &files {
             let data = extract(name, &locals)?;
             let dest = contents.join(name);
@@ -669,7 +745,11 @@ fn restore_from_zip(inner: &[u8], header: JsonValue, target_dir: &Path) -> Resul
 
     let header_clean = match &header {
         JsonValue::Object(pairs) => JsonValue::Object(
-            pairs.iter().filter(|(k, _)| k != "wrapped_dek").cloned().collect(),
+            pairs
+                .iter()
+                .filter(|(k, _)| k != "wrapped_dek")
+                .cloned()
+                .collect(),
         ),
         other => other.clone(),
     };
@@ -703,7 +783,11 @@ pub fn system_info(conn: &Connection, vault: &Vault, data_dir: &Path) -> Result<
     let office = misc::get_office(conn)?;
     let usage = vault.usage()?;
     let enabled = |key: &str| -> bool {
-        misc::setting_get(conn, key, None).ok().flatten().map(|v| v == "1").unwrap_or(false)
+        misc::setting_get(conn, key, None)
+            .ok()
+            .flatten()
+            .map(|v| v == "1")
+            .unwrap_or(false)
     };
     let db_path = data_dir.join("engine.db");
     Ok(SystemInfo {
@@ -713,7 +797,9 @@ pub fn system_info(conn: &Connection, vault: &Vault, data_dir: &Path) -> Result<
         office_configured: !office.name_ar.is_empty(),
         users_enabled: enabled("users.enabled"),
         ai_enabled: enabled("ai.enabled"),
-        db_bytes: std::fs::metadata(&db_path).map(|m| m.len() as i64).unwrap_or(0),
+        db_bytes: std::fs::metadata(&db_path)
+            .map(|m| m.len() as i64)
+            .unwrap_or(0),
     })
 }
 
@@ -735,8 +821,11 @@ mod tests {
     }
 
     fn seed_depot(conn: &Connection) -> i64 {
-        conn.execute("INSERT INTO type_acte(id, label_ar) VALUES(1, 'بيع عقار')", [])
-            .unwrap();
+        conn.execute(
+            "INSERT INTO type_acte(id, label_ar) VALUES(1, 'بيع عقار')",
+            [],
+        )
+        .unwrap();
         depots::create(
             conn,
             &depots::DepotRow {
@@ -779,16 +868,27 @@ mod tests {
         let out = backup(&conn, &keyring, &vault, &data_dir, &dest, false, "local").unwrap();
         assert!(!out.encrypted);
         assert!(out.warning.is_some());
-        assert!(out.counts.iter().any(|(table, count)| table == "depot" && *count == 1));
+        assert!(out
+            .counts
+            .iter()
+            .any(|(table, count)| table == "depot" && *count == 1));
         assert!(dest.is_file());
 
         let target = base.join("restored");
         let restored = restore_backup(&dest, &target, None).unwrap();
         assert_eq!(restored.files, out.files);
-        assert!(restored.counts.iter().any(|(table, count)| table == "depot" && *count == 1));
+        assert!(restored
+            .counts
+            .iter()
+            .any(|(table, count)| table == "depot" && *count == 1));
         assert_eq!(restored.schema_version, "8");
         assert!(target.join("engine.db").is_file());
-        assert!(target.join("vault").join("docx").join("ab").join("cdef.docx").is_file());
+        assert!(target
+            .join("vault")
+            .join("docx")
+            .join("ab")
+            .join("cdef.docx")
+            .is_file());
 
         assert!(restore_backup(&dest, &target, None).is_err());
 
@@ -833,7 +933,10 @@ mod tests {
         assert!(restore_backup(&dest, &base.join("r-none"), None).is_err());
         assert!(restore_backup(&dest, &base.join("r-wrong"), Some("wrong")).is_err());
         let restored = restore_backup(&dest, &base.join("r-ok"), Some("correct horse")).unwrap();
-        assert_eq!(restored.header.get("format"), Some(&JsonValue::String("ce-backup-2".to_string())));
+        assert_eq!(
+            restored.header.get("format"),
+            Some(&JsonValue::String("ce-backup-2".to_string()))
+        );
         assert_eq!(restored.header.get("wrapped_dek"), None);
         assert_eq!(restored.schema_version, "8");
         assert!(base.join("r-ok").join("engine.db").is_file());
@@ -857,7 +960,10 @@ mod tests {
             .to_string();
 
         assert!(error.contains("الخزنة مقفلة"), "unexpected: {error}");
-        assert!(!dest.exists(), "a backup must not be written while the keyring is locked");
+        assert!(
+            !dest.exists(),
+            "a backup must not be written while the keyring is locked"
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 }

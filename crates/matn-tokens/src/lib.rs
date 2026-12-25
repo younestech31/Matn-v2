@@ -9,7 +9,9 @@
 
 pub mod resolve;
 
-pub use resolve::{apply_filter, tafqeet_kind_for_filter, MergeContext, Resolved, ResolvedSource, TokensError};
+pub use resolve::{
+    apply_filter, tafqeet_kind_for_filter, MergeContext, Resolved, ResolvedSource, TokensError,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Syntax {
@@ -57,7 +59,12 @@ impl Token {
         }
         if let Some(rest) = inner.strip_prefix("each:") {
             return !rest.is_empty()
-                && rest.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.' || ('\u{600}'..='\u{6FF}').contains(&c));
+                && rest.chars().all(|c| {
+                    c.is_alphanumeric()
+                        || c == '_'
+                        || c == '.'
+                        || ('\u{600}'..='\u{6FF}').contains(&c)
+                });
         }
         false
     }
@@ -93,16 +100,26 @@ fn next_char_boundary(text: &str, mut pos: usize) -> usize {
 
 /// Generic pair scanner. `open` is matched inspection-first; the inner
 /// text must be 1..=max_chars chars and contain none of `forbidden`.
-fn scan_pairs(text: &str, open: &str, close: char, max_chars: usize, forbidden: &[char]) -> Vec<(usize, usize, String)> {
+fn scan_pairs(
+    text: &str,
+    open: &str,
+    close: char,
+    max_chars: usize,
+    forbidden: &[char],
+) -> Vec<(usize, usize, String)> {
     // `forbidden` carries the syntax-specific exclusions: `{` for the
     // `${…}`/`{$…}` syntaxes, `[` for brackets. Newline is always excluded.
     let mut out = Vec::new();
     let mut pos = 0usize;
     while pos < text.len() {
-        let Some(rel) = text[pos..].find(open) else { break };
+        let Some(rel) = text[pos..].find(open) else {
+            break;
+        };
         let start = pos + rel;
         let inner_start = start + open.len();
-        let Some(rel_close) = text[inner_start..].find(close) else { break };
+        let Some(rel_close) = text[inner_start..].find(close) else {
+            break;
+        };
         let inner_end = inner_start + rel_close;
         let inner = &text[inner_start..inner_end];
         let valid = inner.chars().count() >= 1
@@ -110,7 +127,11 @@ fn scan_pairs(text: &str, open: &str, close: char, max_chars: usize, forbidden: 
             && !inner.contains(close)
             && !inner.chars().any(|c| c == '\n' || forbidden.contains(&c));
         if valid {
-            out.push((start, inner_end + close.len_utf8(), inner.trim().to_string()));
+            out.push((
+                start,
+                inner_end + close.len_utf8(),
+                inner.trim().to_string(),
+            ));
             pos = inner_end + close.len_utf8();
         } else {
             // Regex-style resumption: retry just after the opening token.
@@ -125,17 +146,23 @@ fn scan_brace(text: &str) -> Vec<(usize, usize, String)> {
     let mut out = Vec::new();
     let mut pos = 0usize;
     while pos < text.len() {
-        let Some(rel) = text[pos..].find('{') else { break };
+        let Some(rel) = text[pos..].find('{') else {
+            break;
+        };
         let start = pos + rel;
         let preceded_by_dollar = start > 0 && text[..start].ends_with('$');
         let inner_start = start + 1;
-        let Some(rel_close) = text[inner_start..].find('}') else { break };
+        let Some(rel_close) = text[inner_start..].find('}') else {
+            break;
+        };
         let inner_end = inner_start + rel_close;
         let inner = &text[inner_start..inner_end];
         let valid = !preceded_by_dollar
             && inner.chars().count() >= 1
             && inner.chars().count() <= 80
-            && !inner.chars().any(|c| c == '{' || c == '}' || c == '$' || c == '\n');
+            && !inner
+                .chars()
+                .any(|c| c == '{' || c == '}' || c == '$' || c == '\n');
         if valid {
             out.push((start, inner_end + 1, inner.trim().to_string()));
             pos = inner_end + 1;
@@ -153,7 +180,10 @@ pub fn scan_with(text: &str, syntaxes: &[Syntax], allow_brackets: bool) -> ScanR
     let mut taken: Vec<(usize, usize)> = Vec::new();
     let mut report = ScanReport::default();
 
-    let mut add = |found: Vec<(usize, usize, String)>, syntax: Syntax, taken: &mut Vec<(usize, usize)>, report: &mut ScanReport| {
+    let mut add = |found: Vec<(usize, usize, String)>,
+                   syntax: Syntax,
+                   taken: &mut Vec<(usize, usize)>,
+                   report: &mut ScanReport| {
         for (start, end, inner) in found {
             if inner.is_empty() {
                 continue;
@@ -163,7 +193,11 @@ pub fn scan_with(text: &str, syntaxes: &[Syntax], allow_brackets: bool) -> ScanR
             }
             let parts: Vec<String> = inner.split('|').map(|p| p.trim().to_string()).collect();
             let name = parts.first().cloned().unwrap_or_default();
-            let filters = if parts.len() > 1 { parts[1..].to_vec() } else { Vec::new() };
+            let filters = if parts.len() > 1 {
+                parts[1..].to_vec()
+            } else {
+                Vec::new()
+            };
             report.tokens.push(Token {
                 raw: text[start..end].to_string(),
                 inner,
@@ -200,7 +234,16 @@ pub fn scan_with(text: &str, syntaxes: &[Syntax], allow_brackets: bool) -> ScanR
 
 /// Default scan: all four syntaxes, brackets allowed.
 pub fn scan(text: &str) -> ScanReport {
-    scan_with(text, &[Syntax::Primary, Syntax::LegacyBrace, Syntax::Brace, Syntax::Bracket], true)
+    scan_with(
+        text,
+        &[
+            Syntax::Primary,
+            Syntax::LegacyBrace,
+            Syntax::Brace,
+            Syntax::Bracket,
+        ],
+        true,
+    )
 }
 
 #[cfg(test)]
@@ -217,7 +260,12 @@ mod tests {
         assert!(syntaxes.contains(&"legacy_brace"));
         assert!(syntaxes.contains(&"brace"));
         assert!(syntaxes.contains(&"bracket"));
-        let names: Vec<String> = rep.tokens.iter().filter(|t| !t.is_control()).map(|t| t.name.clone()).collect();
+        let names: Vec<String> = rep
+            .tokens
+            .iter()
+            .filter(|t| !t.is_control())
+            .map(|t| t.name.clone())
+            .collect();
         assert_eq!(names, vec!["office_name", "x", "num_acte", "المشتري"]);
         assert!(rep.tokens.last().map(|t| t.is_control()).unwrap_or(false));
         assert_eq!(rep.names(), names);

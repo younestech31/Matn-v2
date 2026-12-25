@@ -33,7 +33,11 @@ pub fn serialize_clauses(clauses: &[ClauseDict], allow_untitled: bool) -> String
             }
             continue;
         }
-        let title = if raw_title.is_empty() { "بند جديد".to_string() } else { raw_title };
+        let title = if raw_title.is_empty() {
+            "بند جديد".to_string()
+        } else {
+            raw_title
+        };
         if body.is_empty() {
             blocks.push(format!("# {title}"));
         } else {
@@ -52,7 +56,12 @@ pub fn parse_clauses(markdown: &str) -> Vec<ClauseDict> {
     let doc = parse(markdown, false);
     doc.clauses
         .iter()
-        .map(|c| ClauseDict { position: c.position, title: c.title.clone(), body: c.body.clone(), include_default: c.include_default })
+        .map(|c| ClauseDict {
+            position: c.position,
+            title: c.title.clone(),
+            body: c.body.clone(),
+            include_default: c.include_default,
+        })
         .collect()
 }
 
@@ -60,7 +69,11 @@ fn new_clause(title: &str, body: &str) -> ClauseDict {
     let t = title.trim();
     ClauseDict {
         position: 0,
-        title: if t.is_empty() { "بند جديد".into() } else { t.to_string() },
+        title: if t.is_empty() {
+            "بند جديد".into()
+        } else {
+            t.to_string()
+        },
         body: body.trim_matches('\n').to_string(),
         include_default: true,
     }
@@ -76,7 +89,12 @@ pub fn add_clause(markdown: &str, title: &str, body: &str, after_pos: Option<i64
     serialize_clauses(&clauses, false)
 }
 
-pub fn update_clause(markdown: &str, pos: usize, title: Option<&str>, body: Option<&str>) -> Result<String, String> {
+pub fn update_clause(
+    markdown: &str,
+    pos: usize,
+    title: Option<&str>,
+    body: Option<&str>,
+) -> Result<String, String> {
     let mut clauses = parse_clauses(markdown);
     if pos >= clauses.len() {
         return Err(format!("رقم البند غير صالح: {pos}"));
@@ -101,7 +119,12 @@ pub fn duplicate_clause(markdown: &str, pos: usize) -> Result<String, String> {
     let src = clauses[pos].clone();
     clauses.insert(
         pos + 1,
-        ClauseDict { position: 0, title: format!("{} (نسخة)", src.title), body: src.body, include_default: src.include_default },
+        ClauseDict {
+            position: 0,
+            title: format!("{} (نسخة)", src.title),
+            body: src.body,
+            include_default: src.include_default,
+        },
     );
     Ok(serialize_clauses(&clauses, false))
 }
@@ -135,13 +158,20 @@ pub fn move_clause(markdown: &str, from_pos: usize, to_pos: usize) -> Result<Str
 // ---------------------------------------------------------------------------
 
 /// Rename `[old]` → `[new]` everywhere (filters preserved verbatim).
-pub fn rename_variable(markdown: &str, old_name: &str, new_name: &str) -> Result<(String, usize), String> {
+pub fn rename_variable(
+    markdown: &str,
+    old_name: &str,
+    new_name: &str,
+) -> Result<(String, usize), String> {
     let old_clean = old_name.trim();
     let new_clean = new_name.trim();
     if old_clean.is_empty() || new_clean.is_empty() {
         return Err("اسم المتغير لا يمكن أن يكون فارغًا".to_string());
     }
-    if new_clean.chars().any(|c| c == '[' || c == ']' || c == '|' || c == '\n') {
+    if new_clean
+        .chars()
+        .any(|c| c == '[' || c == ']' || c == '|' || c == '\n')
+    {
         return Err("اسم المتغير لا يجب أن يحتوي أقواسًا مربعة أو أسطرًا جديدة".to_string());
     }
     if old_clean == new_clean {
@@ -173,7 +203,11 @@ pub fn rename_variable(markdown: &str, old_name: &str, new_name: &str) -> Result
 }
 
 /// Remove `[name]` placeholders, optionally replacing with static text.
-pub fn remove_variable(markdown: &str, name: &str, replace_with: &str) -> Result<(String, usize), String> {
+pub fn remove_variable(
+    markdown: &str,
+    name: &str,
+    replace_with: &str,
+) -> Result<(String, usize), String> {
     let target = name.trim();
     if target.is_empty() {
         return Err("اسم المتغير مطلوب".to_string());
@@ -217,7 +251,10 @@ pub fn variable_occurrences(markdown: &str, name: &str) -> Vec<Occurrence> {
             let end_c = clause.body[..token.end].chars().count();
             let lo = start_c.saturating_sub(28);
             let hi = (end_c + 28).min(body_chars.len());
-            let snippet: String = body_chars[lo..hi].iter().collect::<String>().replace('\n', " ");
+            let snippet: String = body_chars[lo..hi]
+                .iter()
+                .collect::<String>()
+                .replace('\n', " ");
             out.push(Occurrence {
                 clause_pos: clause.position,
                 clause_title: clause.title.clone(),
@@ -242,7 +279,11 @@ pub struct Rule {
 
 impl Default for Rule {
     fn default() -> Self {
-        Self { var: String::new(), op: "nonempty".into(), value: String::new() }
+        Self {
+            var: String::new(),
+            op: "nonempty".into(),
+            value: String::new(),
+        }
     }
 }
 
@@ -250,7 +291,11 @@ fn decimal_cmp(a: &DecimalParts, b: &DecimalParts) -> Ordering {
     let a_neg = a.negative && !a.is_zero();
     let b_neg = b.negative && !b.is_zero();
     if a_neg != b_neg {
-        return if a_neg { Ordering::Less } else { Ordering::Greater };
+        return if a_neg {
+            Ordering::Less
+        } else {
+            Ordering::Greater
+        };
     }
     let mut ord = a.int_part.cmp(&b.int_part);
     if ord == Ordering::Equal {
@@ -259,19 +304,30 @@ fn decimal_cmp(a: &DecimalParts, b: &DecimalParts) -> Ordering {
         let fb = format!("{:0>width$}", b.frac, width = width);
         ord = fa.cmp(&fb);
     }
-    if a_neg { ord.reverse() } else { ord }
+    if a_neg {
+        ord.reverse()
+    } else {
+        ord
+    }
 }
 
 /// True when the clause should be VISIBLE under the rule (None rule → visible).
 pub fn evaluate_rule(rule: Option<&Rule>, values: &BTreeMap<String, String>) -> bool {
     let Some(rule) = rule else { return true };
     let var_name = rule.var.trim();
-    let op = if rule.op.trim().is_empty() { "nonempty" } else { rule.op.trim() };
+    let op = if rule.op.trim().is_empty() {
+        "nonempty"
+    } else {
+        rule.op.trim()
+    };
     let expected = rule.value.trim();
     if var_name.is_empty() {
         return true;
     }
-    let actual = values.get(var_name).map(|v| v.trim().to_string()).unwrap_or_default();
+    let actual = values
+        .get(var_name)
+        .map(|v| v.trim().to_string())
+        .unwrap_or_default();
     if op == "nonempty" {
         return !actual.is_empty();
     }
@@ -286,7 +342,9 @@ pub fn evaluate_rule(rule: Option<&Rule>, values: &BTreeMap<String, String>) -> 
     }
     let a_num = crate::parse_number(&actual);
     let b_num = crate::parse_number(expected);
-    let (Some(a_num), Some(b_num)) = (a_num, b_num) else { return false };
+    let (Some(a_num), Some(b_num)) = (a_num, b_num) else {
+        return false;
+    };
     let ord = decimal_cmp(&a_num, &b_num);
     match op {
         "gt" => ord == Ordering::Greater,
@@ -366,11 +424,21 @@ pub fn structured_diff(before_md: &str, after_md: &str) -> StructuredDiff {
         match before_map.get(&c.title) {
             None => {
                 summary.added += 1;
-                items.push(DiffItem { status: "added".into(), title: c.title.clone(), before: String::new(), after: c.body.clone() });
+                items.push(DiffItem {
+                    status: "added".into(),
+                    title: c.title.clone(),
+                    before: String::new(),
+                    after: c.body.clone(),
+                });
             }
             Some(prev) if prev.trim() != c.body.trim() => {
                 summary.modified += 1;
-                items.push(DiffItem { status: "modified".into(), title: c.title.clone(), before: prev.clone(), after: c.body.clone() });
+                items.push(DiffItem {
+                    status: "modified".into(),
+                    title: c.title.clone(),
+                    before: prev.clone(),
+                    after: c.body.clone(),
+                });
             }
             Some(_) => {
                 summary.unchanged += 1;
@@ -380,10 +448,19 @@ pub fn structured_diff(before_md: &str, after_md: &str) -> StructuredDiff {
     for c in &before_clauses {
         if !seen.contains(&c.title) {
             summary.removed += 1;
-            items.push(DiffItem { status: "removed".into(), title: c.title.clone(), before: c.body.clone(), after: String::new() });
+            items.push(DiffItem {
+                status: "removed".into(),
+                title: c.title.clone(),
+                before: c.body.clone(),
+                after: String::new(),
+            });
         }
     }
-    StructuredDiff { summary, items, unified: String::new() }
+    StructuredDiff {
+        summary,
+        items,
+        unified: String::new(),
+    }
 }
 
 #[cfg(test)]
@@ -394,7 +471,10 @@ mod tests {
     const MD: &str = "# حضر\nحضر [البائع]\n# الثمن\nقبض [البائع] الثمن [الثمن|amount_letters]";
 
     fn vals(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
-        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
     }
 
     // Golden cases computed from ce.editor_ops on this exact MD.
@@ -402,7 +482,10 @@ mod tests {
     fn golden_rename_and_occurrences() {
         let (renamed, count) = rename_variable(MD, "البائع", "السيد البائع").unwrap();
         assert_eq!(count, 2);
-        assert_eq!(renamed, "# حضر\nحضر [السيد البائع]\n# الثمن\nقبض [السيد البائع] الثمن [الثمن|amount_letters]");
+        assert_eq!(
+            renamed,
+            "# حضر\nحضر [السيد البائع]\n# الثمن\nقبض [السيد البائع] الثمن [الثمن|amount_letters]"
+        );
 
         let occ = variable_occurrences(MD, "البائع");
         assert_eq!(occ.len(), 2);
@@ -414,16 +497,32 @@ mod tests {
 
     #[test]
     fn golden_rules() {
-        let rule = Rule { var: "الثمن".into(), op: "gt".into(), value: "1,4".into() };
+        let rule = Rule {
+            var: "الثمن".into(),
+            op: "gt".into(),
+            value: "1,4".into(),
+        };
         assert!(evaluate_rule(Some(&rule), &vals(&[("الثمن", "1,5")])));
         assert!(!evaluate_rule(Some(&rule), &vals(&[("الثمن", "1,4")])));
         assert!(evaluate_rule(None, &vals(&[])));
-        let nonempty = Rule { var: "x".into(), op: "nonempty".into(), value: String::new() };
+        let nonempty = Rule {
+            var: "x".into(),
+            op: "nonempty".into(),
+            value: String::new(),
+        };
         assert!(!evaluate_rule(Some(&nonempty), &vals(&[])));
-        let eq = Rule { var: "x".into(), op: "eq".into(), value: "نعم".into() };
+        let eq = Rule {
+            var: "x".into(),
+            op: "eq".into(),
+            value: "نعم".into(),
+        };
         assert!(evaluate_rule(Some(&eq), &vals(&[("x", " نعم ")])));
         // Non-numeric comparison operand → hidden (false).
-        let gt = Rule { var: "x".into(), op: "gt".into(), value: "abc".into() };
+        let gt = Rule {
+            var: "x".into(),
+            op: "gt".into(),
+            value: "abc".into(),
+        };
         assert!(!evaluate_rule(Some(&gt), &vals(&[("x", "5")])));
     }
 

@@ -20,7 +20,8 @@ use rusqlite::{params, Connection, OptionalExtension};
 /// list in `crate::classify`).
 pub use crate::classify::LOCKED_SAFE_ACTIONS;
 
-pub const LOCKED_MESSAGE: &str = "لا يمكن تسجيل حدث في السجل والخزنة مقفلة (لا يُكتب نص في عمود مختوم)";
+pub const LOCKED_MESSAGE: &str =
+    "لا يمكن تسجيل حدث في السجل والخزنة مقفلة (لا يُكتب نص في عمود مختوم)";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VaultState {
@@ -32,9 +33,11 @@ pub enum VaultState {
 
 fn last_hash(conn: &Connection) -> Result<String> {
     Ok(conn
-        .query_row("SELECT entry_hash FROM audit_log ORDER BY id DESC LIMIT 1", [], |r| {
-            r.get::<_, String>(0)
-        })
+        .query_row(
+            "SELECT entry_hash FROM audit_log ORDER BY id DESC LIMIT 1",
+            [],
+            |r| r.get::<_, String>(0),
+        )
         .optional()?
         .unwrap_or_else(|| GENESIS.to_string()))
 }
@@ -61,13 +64,19 @@ pub fn append(
             if !LOCKED_SAFE_ACTIONS.contains(&action) {
                 return Err(StorageError::Locked(LOCKED_MESSAGE.to_string()));
             }
-            entity_owned = if entity.is_empty() { "locked-vault".to_string() } else { entity.to_string() };
+            entity_owned = if entity.is_empty() {
+                "locked-vault".to_string()
+            } else {
+                entity.to_string()
+            };
             detail_owned = String::new();
             (entity_owned.as_str(), detail_owned.as_str())
         }
         VaultState::Open => (entity, detail),
     };
-    let entry_hash = audit_entry_hash(&prev, &at, actor, action, entity, entity_id, detail, req_ref);
+    let entry_hash = audit_entry_hash(
+        &prev, &at, actor, action, entity, entity_id, detail, req_ref,
+    );
     conn.execute(
         "INSERT INTO audit_log(at, actor, action, entity, entity_id, req_ref, detail, prev_hash, entry_hash) \
          VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
@@ -118,7 +127,9 @@ pub fn entries(conn: &Connection, limit: i64) -> Result<Vec<AuditEntry>> {
         "SELECT id, at, actor, action, entity, entity_id, req_ref, detail, prev_hash, entry_hash \
          FROM audit_log ORDER BY id DESC LIMIT ?1",
     )?;
-    let rows = stmt.query_map(params![limit], row_to_entry)?.collect::<std::result::Result<Vec<_>, _>>()?;
+    let rows = stmt
+        .query_map(params![limit], row_to_entry)?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(rows)
 }
 
@@ -128,7 +139,9 @@ pub fn for_entity(conn: &Connection, entity: &str, entity_id: &str) -> Result<Ve
         "SELECT id, at, actor, action, entity, entity_id, req_ref, detail, prev_hash, entry_hash \
          FROM audit_log WHERE entity = ?1 AND entity_id = ?2 ORDER BY id",
     )?;
-    let rows = stmt.query_map(params![entity, entity_id], row_to_entry)?.collect::<std::result::Result<Vec<_>, _>>()?;
+    let rows = stmt
+        .query_map(params![entity, entity_id], row_to_entry)?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(rows)
 }
 
@@ -138,7 +151,9 @@ pub fn all_in_order(conn: &Connection) -> Result<Vec<AuditEntry>> {
         "SELECT id, at, actor, action, entity, entity_id, req_ref, detail, prev_hash, entry_hash \
          FROM audit_log ORDER BY id",
     )?;
-    let rows = stmt.query_map([], row_to_entry)?.collect::<std::result::Result<Vec<_>, _>>()?;
+    let rows = stmt
+        .query_map([], row_to_entry)?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(rows)
 }
 
@@ -156,8 +171,28 @@ mod tests {
     #[test]
     fn chain_append_and_verify() {
         let conn = open_memory().unwrap();
-        append_at(&conn, "2026-01-01T00:00:00+00:00", "local", "state.transition", "depot", "7", "DRAFTED", "REQ-STATE-01").unwrap();
-        append_at(&conn, "2026-01-01T00:01:00+00:00", "local", "acte.attest", "acte", "980", "اعتماد", "REQ-VER-01").unwrap();
+        append_at(
+            &conn,
+            "2026-01-01T00:00:00+00:00",
+            "local",
+            "state.transition",
+            "depot",
+            "7",
+            "DRAFTED",
+            "REQ-STATE-01",
+        )
+        .unwrap();
+        append_at(
+            &conn,
+            "2026-01-01T00:01:00+00:00",
+            "local",
+            "acte.attest",
+            "acte",
+            "980",
+            "اعتماد",
+            "REQ-VER-01",
+        )
+        .unwrap();
 
         let (ok, msg) = verify_chain(&conn).unwrap();
         assert!(ok, "chain must verify: {msg}");
@@ -180,11 +215,31 @@ mod tests {
     fn locked_vault_rules() {
         let conn = open_memory().unwrap();
         // Unsafe action refused while locked.
-        let err = append(&conn, "local", "depot.create", "", "1", "detail", "", VaultState::Locked).unwrap_err();
+        let err = append(
+            &conn,
+            "local",
+            "depot.create",
+            "",
+            "1",
+            "detail",
+            "",
+            VaultState::Locked,
+        )
+        .unwrap_err();
         assert!(matches!(err, StorageError::Locked(_)));
 
         // Safe action recorded with blanked detail and default entity.
-        let id = append(&conn, "local", "crypto.unlock_failed", "", "x", "سرّي", "", VaultState::Locked).unwrap();
+        let id = append(
+            &conn,
+            "local",
+            "crypto.unlock_failed",
+            "",
+            "x",
+            "سرّي",
+            "",
+            VaultState::Locked,
+        )
+        .unwrap();
         let rows = all_in_order(&conn).unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].id, id);

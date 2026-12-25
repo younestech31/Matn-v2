@@ -71,7 +71,11 @@ fn depot_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<DepotRow> {
 
 pub fn get(conn: &Connection, id: i64) -> Result<Option<DepotRow>> {
     Ok(conn
-        .query_row(&format!("SELECT {DEPOT_COLS} FROM depot WHERE id = ?1"), params![id], depot_from)
+        .query_row(
+            &format!("SELECT {DEPOT_COLS} FROM depot WHERE id = ?1"),
+            params![id],
+            depot_from,
+        )
         .optional()?)
 }
 
@@ -92,20 +96,30 @@ pub fn create(conn: &Connection, d: &DepotRow) -> Result<i64> {
 
 pub fn all(conn: &Connection) -> Result<Vec<DepotRow>> {
     let mut stmt = conn.prepare(&format!("SELECT {DEPOT_COLS} FROM depot ORDER BY id"))?;
-    let rows = stmt.query_map([], depot_from)?.collect::<std::result::Result<Vec<_>, _>>()?;
+    let rows = stmt
+        .query_map([], depot_from)?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(rows)
 }
 
 /// Newest-received first (the reference search listing order).
 pub fn all_recent_first(conn: &Connection) -> Result<Vec<DepotRow>> {
-    let mut stmt = conn.prepare(&format!("SELECT {DEPOT_COLS} FROM depot ORDER BY received_at DESC, id DESC"))?;
-    let rows = stmt.query_map([], depot_from)?.collect::<std::result::Result<Vec<_>, _>>()?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {DEPOT_COLS} FROM depot ORDER BY received_at DESC, id DESC"
+    ))?;
+    let rows = stmt
+        .query_map([], depot_from)?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(rows)
 }
 
 pub fn by_state(conn: &Connection, state: &str) -> Result<Vec<DepotRow>> {
-    let mut stmt = conn.prepare(&format!("SELECT {DEPOT_COLS} FROM depot WHERE state = ?1 ORDER BY id"))?;
-    let rows = stmt.query_map(params![state], depot_from)?.collect::<std::result::Result<Vec<_>, _>>()?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {DEPOT_COLS} FROM depot WHERE state = ?1 ORDER BY id"
+    ))?;
+    let rows = stmt
+        .query_map(params![state], depot_from)?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(rows)
 }
 
@@ -120,7 +134,10 @@ pub fn next_ref(conn: &Connection, year: i64) -> Result<i64> {
 }
 
 pub fn set_state(conn: &Connection, depot_id: i64, state: &str) -> Result<()> {
-    conn.execute("UPDATE depot SET state = ?1 WHERE id = ?2", params![state, depot_id])?;
+    conn.execute(
+        "UPDATE depot SET state = ?1 WHERE id = ?2",
+        params![state, depot_id],
+    )?;
     Ok(())
 }
 
@@ -186,7 +203,11 @@ pub struct DocRequiredRow {
 }
 
 pub fn required_count(conn: &Connection) -> Result<i64> {
-    Ok(conn.query_row("SELECT COUNT(*) FROM doc_required", [], |r| r.get::<_, i64>(0))?)
+    Ok(
+        conn.query_row("SELECT COUNT(*) FROM doc_required", [], |r| {
+            r.get::<_, i64>(0)
+        })?,
+    )
 }
 
 pub fn required_for_type(conn: &Connection, type_acte_id: i64) -> Result<Vec<DocRequiredRow>> {
@@ -226,7 +247,8 @@ pub struct DepotDocumentRow {
     pub attached_at: String,
 }
 
-const DOC_COLS: &str = "id, depot_id, label, stored_uuid, received, sha256, bytes, mime, original_name, attached_at";
+const DOC_COLS: &str =
+    "id, depot_id, label, stored_uuid, received, sha256, bytes, mime, original_name, attached_at";
 
 fn doc_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<DepotDocumentRow> {
     Ok(DepotDocumentRow {
@@ -244,14 +266,22 @@ fn doc_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<DepotDocumentRow> {
 }
 
 pub fn documents_for_depot(conn: &Connection, depot_id: i64) -> Result<Vec<DepotDocumentRow>> {
-    let mut stmt = conn.prepare(&format!("SELECT {DOC_COLS} FROM depot_document WHERE depot_id = ?1 ORDER BY id"))?;
-    let rows = stmt.query_map(params![depot_id], doc_from)?.collect::<std::result::Result<Vec<_>, _>>()?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {DOC_COLS} FROM depot_document WHERE depot_id = ?1 ORDER BY id"
+    ))?;
+    let rows = stmt
+        .query_map(params![depot_id], doc_from)?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(rows)
 }
 
 pub fn document_get(conn: &Connection, id: i64) -> Result<Option<DepotDocumentRow>> {
     Ok(conn
-        .query_row(&format!("SELECT {DOC_COLS} FROM depot_document WHERE id = ?1"), params![id], doc_from)
+        .query_row(
+            &format!("SELECT {DOC_COLS} FROM depot_document WHERE id = ?1"),
+            params![id],
+            doc_from,
+        )
         .optional()?)
 }
 
@@ -270,7 +300,11 @@ pub fn detach_document(conn: &Connection, depot_id: i64, label: &str) -> Result<
     }
 }
 
-pub fn document_by_label(conn: &Connection, depot_id: i64, label: &str) -> Result<Option<DepotDocumentRow>> {
+pub fn document_by_label(
+    conn: &Connection,
+    depot_id: i64,
+    label: &str,
+) -> Result<Option<DepotDocumentRow>> {
     Ok(conn
         .query_row(
             &format!("SELECT {DOC_COLS} FROM depot_document WHERE depot_id = ?1 AND label = ?2"),
@@ -282,7 +316,12 @@ pub fn document_by_label(conn: &Connection, depot_id: i64, label: &str) -> Resul
 
 /// Flag a document received/not. A flag alone never satisfies the gate:
 /// only a stored attachment with a hash does (see `missing_documents`).
-pub fn mark_document_received(conn: &Connection, depot_id: i64, label: &str, received: bool) -> Result<()> {
+pub fn mark_document_received(
+    conn: &Connection,
+    depot_id: i64,
+    label: &str,
+    received: bool,
+) -> Result<()> {
     let flag = i64::from(received);
     if let Some(existing) = document_by_label(conn, depot_id, label)? {
         conn.execute(
@@ -314,7 +353,15 @@ pub fn attach_document(
         conn.execute(
             "UPDATE depot_document SET stored_uuid = ?1, sha256 = ?2, bytes = ?3, mime = ?4, \
              original_name = ?5, received = 1, attached_at = ?6 WHERE id = ?7",
-            params![stored_uuid, sha256, bytes, mime, original_name, now, existing.id],
+            params![
+                stored_uuid,
+                sha256,
+                bytes,
+                mime,
+                original_name,
+                now,
+                existing.id
+            ],
         )?;
     } else {
         conn.execute(
@@ -331,7 +378,10 @@ pub fn attach_document(
 // ---------------------------------------------------------------------------
 
 /// Mandatory required labels with no hashed attachment.
-pub fn missing_documents_core(required: &[DocRequiredRow], docs: &[DepotDocumentRow]) -> Vec<String> {
+pub fn missing_documents_core(
+    required: &[DocRequiredRow],
+    docs: &[DepotDocumentRow],
+) -> Vec<String> {
     let attached: Vec<&str> = docs
         .iter()
         .filter(|d| !d.stored_uuid.is_empty() && !d.sha256.is_empty())
@@ -363,7 +413,10 @@ pub fn docs_completeness_core(
     docs: &[DepotDocumentRow],
     enforced: bool,
 ) -> DocsCompleteness {
-    let attached_count = docs.iter().filter(|d| !d.stored_uuid.is_empty() && !d.sha256.is_empty()).count();
+    let attached_count = docs
+        .iter()
+        .filter(|d| !d.stored_uuid.is_empty() && !d.sha256.is_empty())
+        .count();
     let missing = missing_documents_core(required, docs);
     let (status, label) = if user_confirmed {
         ("user_confirmed", "الملف مستكمل حسب تأكيد المستخدم")
@@ -445,8 +498,15 @@ pub fn signing_dates_for_depot(conn: &Connection, depot_id: i64) -> Result<Vec<S
 }
 
 /// Delete-and-reinsert with sequence numbers (input seq wins, else position).
-pub fn replace_signing_dates(conn: &Connection, depot_id: i64, items: &[SigningDateInput]) -> Result<Vec<SigningDateRow>> {
-    conn.execute("DELETE FROM signing_date WHERE depot_id = ?1", params![depot_id])?;
+pub fn replace_signing_dates(
+    conn: &Connection,
+    depot_id: i64,
+    items: &[SigningDateInput],
+) -> Result<Vec<SigningDateRow>> {
+    conn.execute(
+        "DELETE FROM signing_date WHERE depot_id = ?1",
+        params![depot_id],
+    )?;
     let now = utcnow();
     for (idx, item) in items.iter().enumerate() {
         let seq = item.seq.unwrap_or((idx + 1) as i64);
@@ -512,7 +572,9 @@ pub fn followups_for_depot(conn: &Connection, depot_id: i64) -> Result<Vec<Follo
     let mut stmt = conn.prepare(&format!(
         "SELECT {FOLLOWUP_COLS} FROM depot_followup WHERE depot_id = ?1 ORDER BY created_at, id"
     ))?;
-    let rows = stmt.query_map(params![depot_id], followup_from)?.collect::<std::result::Result<Vec<_>, _>>()?;
+    let rows = stmt
+        .query_map(params![depot_id], followup_from)?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(rows)
 }
 
@@ -533,7 +595,9 @@ pub fn recent_followups(conn: &Connection, limit: i64) -> Result<Vec<FollowupRow
     let mut stmt = conn.prepare(&format!(
         "SELECT {FOLLOWUP_COLS} FROM depot_followup ORDER BY created_at DESC, id DESC LIMIT ?1"
     ))?;
-    let rows = stmt.query_map(params![limit], followup_from)?.collect::<std::result::Result<Vec<_>, _>>()?;
+    let rows = stmt
+        .query_map(params![limit], followup_from)?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(rows)
 }
 
@@ -543,7 +607,9 @@ pub fn due_followups(conn: &Connection, on_or_before: &str) -> Result<Vec<Follow
         "SELECT {FOLLOWUP_COLS} FROM depot_followup WHERE next_action_at <> '' AND next_action_at <= ?1 \
          ORDER BY next_action_at"
     ))?;
-    let rows = stmt.query_map(params![on_or_before], followup_from)?.collect::<std::result::Result<Vec<_>, _>>()?;
+    let rows = stmt
+        .query_map(params![on_or_before], followup_from)?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(rows)
 }
 
@@ -582,7 +648,8 @@ mod tests {
     #[test]
     fn depot_numbering_and_flags() {
         let conn = open_memory().unwrap();
-        conn.execute("INSERT INTO type_acte(id, label_ar) VALUES(1, 'بيع')", []).unwrap();
+        conn.execute("INSERT INTO type_acte(id, label_ar) VALUES(1, 'بيع')", [])
+            .unwrap();
         assert_eq!(next_ref(&conn, 2026).unwrap(), 1);
         let id = create(&conn, &sample_depot()).unwrap();
         assert_eq!(next_ref(&conn, 2026).unwrap(), 8);
@@ -618,10 +685,26 @@ mod tests {
         let id = create(&conn, &sample_depot()).unwrap();
 
         mark_document_received(&conn, id, "الهوية", true).unwrap();
-        assert_eq!(missing_documents(&conn, id).unwrap(), vec!["الهوية".to_string(), "الرخصة".to_string()]);
+        assert_eq!(
+            missing_documents(&conn, id).unwrap(),
+            vec!["الهوية".to_string(), "الرخصة".to_string()]
+        );
 
-        attach_document(&conn, id, "الهوية", "ab12cd", "deadbeef", 120, "application/pdf", "id.pdf").unwrap();
-        assert_eq!(missing_documents(&conn, id).unwrap(), vec!["الرخصة".to_string()]);
+        attach_document(
+            &conn,
+            id,
+            "الهوية",
+            "ab12cd",
+            "deadbeef",
+            120,
+            "application/pdf",
+            "id.pdf",
+        )
+        .unwrap();
+        assert_eq!(
+            missing_documents(&conn, id).unwrap(),
+            vec!["الرخصة".to_string()]
+        );
 
         let required = required_for_type(&conn, 1).unwrap();
         let docs = documents_for_depot(&conn, id).unwrap();
@@ -642,12 +725,25 @@ mod tests {
     #[test]
     fn signing_dates_and_followups() {
         let conn = open_memory().unwrap();
-        conn.execute("INSERT INTO type_acte(id, label_ar) VALUES(1, 'بيع')", []).unwrap();
+        conn.execute("INSERT INTO type_acte(id, label_ar) VALUES(1, 'بيع')", [])
+            .unwrap();
         let id = create(&conn, &sample_depot()).unwrap();
 
         let items = vec![
-            SigningDateInput { seq: None, signed_at: "2026-03-05".into(), party_label: "البائع".into(), note: String::new(), is_designated: true },
-            SigningDateInput { seq: Some(2), signed_at: "2026-03-06".into(), party_label: "المشتري".into(), note: String::new(), is_designated: false },
+            SigningDateInput {
+                seq: None,
+                signed_at: "2026-03-05".into(),
+                party_label: "البائع".into(),
+                note: String::new(),
+                is_designated: true,
+            },
+            SigningDateInput {
+                seq: Some(2),
+                signed_at: "2026-03-06".into(),
+                party_label: "المشتري".into(),
+                note: String::new(),
+                is_designated: false,
+            },
         ];
         let rows = replace_signing_dates(&conn, id, &items).unwrap();
         assert_eq!(rows.len(), 2);
@@ -678,7 +774,13 @@ mod tests {
         append_followup(&conn, &f2).unwrap();
 
         assert_eq!(followups_for_depot(&conn, id).unwrap().len(), 2);
-        assert_eq!(last_followup_for_depot(&conn, id).unwrap().unwrap().next_action_at, "2026-04-01");
+        assert_eq!(
+            last_followup_for_depot(&conn, id)
+                .unwrap()
+                .unwrap()
+                .next_action_at,
+            "2026-04-01"
+        );
         assert_eq!(recent_followups(&conn, 1).unwrap().len(), 1);
         let due = due_followups(&conn, "2026-03-15").unwrap();
         assert_eq!(due.len(), 1);

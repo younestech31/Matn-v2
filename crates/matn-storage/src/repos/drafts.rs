@@ -55,7 +55,11 @@ fn to_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<BrouillonRow> {
 
 pub fn get(conn: &Connection, id: i64) -> Result<Option<BrouillonRow>> {
     Ok(conn
-        .query_row(&format!("SELECT {BROID_COLS} FROM brouillon WHERE id = ?1"), params![id], to_row)
+        .query_row(
+            &format!("SELECT {BROID_COLS} FROM brouillon WHERE id = ?1"),
+            params![id],
+            to_row,
+        )
         .optional()?)
 }
 
@@ -89,7 +93,11 @@ pub fn by_acte(conn: &Connection, acte_id: i64) -> Result<Option<BrouillonRow>> 
         return Ok(direct);
     }
     let depot_id: Option<i64> = conn
-        .query_row("SELECT depot_id FROM acte WHERE id = ?1", params![acte_id], |r| r.get(0))
+        .query_row(
+            "SELECT depot_id FROM acte WHERE id = ?1",
+            params![acte_id],
+            |r| r.get(0),
+        )
         .optional()?;
     match depot_id {
         Some(d) => by_depot(conn, d),
@@ -101,7 +109,9 @@ pub fn versions_by_depot(conn: &Connection, depot_id: i64) -> Result<Vec<Brouill
     let mut stmt = conn.prepare(&format!(
         "SELECT {BROID_COLS} FROM brouillon WHERE depot_id = ?1 ORDER BY revision_no, id"
     ))?;
-    let rows = stmt.query_map(params![depot_id], to_row)?.collect::<std::result::Result<Vec<_>, _>>()?;
+    let rows = stmt
+        .query_map(params![depot_id], to_row)?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(rows)
 }
 
@@ -143,7 +153,11 @@ pub fn ensure_by_depot(
     let acte_id = match acte_id {
         Some(a) => Some(a),
         None => conn
-            .query_row("SELECT id FROM acte WHERE depot_id = ?1", params![depot_id], |r| r.get::<_, i64>(0))
+            .query_row(
+                "SELECT id FROM acte WHERE depot_id = ?1",
+                params![depot_id],
+                |r| r.get::<_, i64>(0),
+            )
             .optional()?,
     };
     let now = utcnow();
@@ -170,8 +184,13 @@ pub fn ensure_by_depot(
 
 /// Open a new editable revision: supersede+freeze the previous one and
 /// copy its variable values. Errors when there is no previous draft.
-pub fn open_new_revision_by_depot(conn: &Connection, depot_id: i64, reason: &str) -> Result<BrouillonRow> {
-    let previous = by_depot(conn, depot_id)?.ok_or_else(|| StorageError::Message("لا توجد مسوّدة سابقة".into()))?;
+pub fn open_new_revision_by_depot(
+    conn: &Connection,
+    depot_id: i64,
+    reason: &str,
+) -> Result<BrouillonRow> {
+    let previous = by_depot(conn, depot_id)?
+        .ok_or_else(|| StorageError::Message("لا توجد مسوّدة سابقة".into()))?;
     let revision = latest_revision_by_depot(conn, depot_id)? + 1;
     let now = utcnow();
     let fresh = BrouillonRow {
@@ -212,7 +231,13 @@ pub fn bind_acte(conn: &Connection, depot_id: i64, acte_id: i64) -> Result<()> {
     Ok(())
 }
 
-pub fn record_working_copy(conn: &Connection, brouillon_id: i64, fingerprint: &str, docx_sha: &str, at: Option<&str>) -> Result<()> {
+pub fn record_working_copy(
+    conn: &Connection,
+    brouillon_id: i64,
+    fingerprint: &str,
+    docx_sha: &str,
+    at: Option<&str>,
+) -> Result<()> {
     let now;
     let at = match at {
         Some(v) => v,
@@ -232,7 +257,9 @@ pub fn record_working_copy(conn: &Connection, brouillon_id: i64, fingerprint: &s
 pub fn save_markdown(conn: &Connection, brouillon_id: i64, markdown: &str) -> Result<()> {
     if let Some(b) = get(conn, brouillon_id)? {
         if b.frozen != 0 {
-            return Err(StorageError::Message("draft is frozen after attestation (REQ-VER-01)".into()));
+            return Err(StorageError::Message(
+                "draft is frozen after attestation (REQ-VER-01)".into(),
+            ));
         }
     }
     conn.execute(
@@ -282,7 +309,13 @@ pub fn variables_for(conn: &Connection, brouillon_id: i64) -> Result<Vec<Brouill
 }
 
 /// One fill per variable name (fill-once semantics at the DB level).
-pub fn upsert_variable(conn: &Connection, brouillon_id: i64, name: &str, vtype: &str, value: &str) -> Result<()> {
+pub fn upsert_variable(
+    conn: &Connection,
+    brouillon_id: i64,
+    name: &str,
+    vtype: &str,
+    value: &str,
+) -> Result<()> {
     conn.execute(
         "INSERT INTO brouillon_variable(brouillon_id, name, vtype, value) VALUES(?1, ?2, ?3, ?4) \
          ON CONFLICT(brouillon_id, name) DO UPDATE SET vtype = excluded.vtype, value = excluded.value",
@@ -327,7 +360,14 @@ pub fn revisions_for(conn: &Connection, brouillon_id: i64) -> Result<Vec<Revisio
     Ok(rows)
 }
 
-pub fn append_revision(conn: &Connection, brouillon_id: i64, actor: &str, snapshot_md: &str, diff: &str, reason: &str) -> Result<i64> {
+pub fn append_revision(
+    conn: &Connection,
+    brouillon_id: i64,
+    actor: &str,
+    snapshot_md: &str,
+    diff: &str,
+    reason: &str,
+) -> Result<i64> {
     conn.execute(
         "INSERT INTO revision(brouillon_id, actor, created_at, snapshot_md, diff, reason) VALUES(?1, ?2, ?3, ?4, ?5, ?6)",
         params![brouillon_id, actor, utcnow(), snapshot_md, diff, reason],
@@ -377,7 +417,10 @@ mod tests {
         let old = get(&conn, d1.id).unwrap().unwrap();
         assert_eq!(old.superseded_by, Some(d2.id));
         assert_eq!(old.frozen, 1);
-        assert!(save_markdown(&conn, d1.id, "x").is_err(), "frozen draft must refuse saves");
+        assert!(
+            save_markdown(&conn, d1.id, "x").is_err(),
+            "frozen draft must refuse saves"
+        );
 
         // by_depot returns the current (new) revision.
         assert_eq!(by_depot(&conn, 1).unwrap().unwrap().id, d2.id);

@@ -58,11 +58,19 @@ pub struct TabDef {
 }
 
 fn existing(id: &'static str, label_ar: &'static str) -> CommandDef {
-    CommandDef { id, label_ar, matn_new: false }
+    CommandDef {
+        id,
+        label_ar,
+        matn_new: false,
+    }
 }
 
 fn matn(id: &'static str, label_ar: &'static str) -> CommandDef {
-    CommandDef { id, label_ar, matn_new: true }
+    CommandDef {
+        id,
+        label_ar,
+        matn_new: true,
+    }
 }
 
 /// Quick Access Toolbar defaults (same three familiar actions as upstream).
@@ -284,11 +292,31 @@ pub struct OutlineSection {
 /// Default deed outline shown in the structure pane.
 pub fn default_contract_outline() -> Vec<OutlineSection> {
     vec![
-        OutlineSection { kind: SectionKind::Preamble, title_ar: "الديباجة", required: true },
-        OutlineSection { kind: SectionKind::Designation, title_ar: "التعيين", required: true },
-        OutlineSection { kind: SectionKind::Price, title_ar: "الثمن", required: true },
-        OutlineSection { kind: SectionKind::PaymentTerms, title_ar: "كيفيات الدفع", required: false },
-        OutlineSection { kind: SectionKind::Clauses, title_ar: "الأحكام والبنود", required: true },
+        OutlineSection {
+            kind: SectionKind::Preamble,
+            title_ar: "الديباجة",
+            required: true,
+        },
+        OutlineSection {
+            kind: SectionKind::Designation,
+            title_ar: "التعيين",
+            required: true,
+        },
+        OutlineSection {
+            kind: SectionKind::Price,
+            title_ar: "الثمن",
+            required: true,
+        },
+        OutlineSection {
+            kind: SectionKind::PaymentTerms,
+            title_ar: "كيفيات الدفع",
+            required: false,
+        },
+        OutlineSection {
+            kind: SectionKind::Clauses,
+            title_ar: "الأحكام والبنود",
+            required: true,
+        },
     ]
 }
 
@@ -300,25 +328,63 @@ mod tests {
     fn six_matn_tabs_in_order() {
         let tabs = matn_tabs();
         let labels: Vec<&str> = tabs.iter().map(|t| t.label_ar).collect();
-        assert_eq!(labels, vec!["العقد", "التحرير", "الإدراج", "تخطيط العقد", "المراجعة", "الاعتماد والإصدار"]);
+        assert_eq!(
+            labels,
+            vec![
+                "العقد",
+                "التحرير",
+                "الإدراج",
+                "تخطيط العقد",
+                "المراجعة",
+                "الاعتماد والإصدار"
+            ]
+        );
         // None of Word's tab names is reused as a Matn tab.
-        for word_tab in ["Home", "Insert", "Draw", "Design", "Layout", "References", "Mailings", "Review", "View", "Developer", "Citations", "Help"] {
-            assert!(!labels.contains(&word_tab), "tab {word_tab} must not appear");
+        for word_tab in [
+            "Home",
+            "Insert",
+            "Draw",
+            "Design",
+            "Layout",
+            "References",
+            "Mailings",
+            "Review",
+            "View",
+            "Developer",
+            "Citations",
+            "Help",
+        ] {
+            assert!(
+                !labels.contains(&word_tab),
+                "tab {word_tab} must not appear"
+            );
         }
     }
 
     #[test]
     fn every_command_well_formed() {
         for tab in matn_tabs() {
-            assert!(tab.groups.len() >= 2, "tab {} needs ≥2 groups", tab.label_ar);
+            assert!(
+                tab.groups.len() >= 2,
+                "tab {} needs ≥2 groups",
+                tab.label_ar
+            );
             for group in &tab.groups {
                 assert!(!group.commands.is_empty(), "group {} empty", group.title_ar);
                 for cmd in &group.commands {
                     assert!(cmd.id.contains('.'), "command id {} malformed", cmd.id);
                     if cmd.matn_new {
-                        assert!(cmd.id.starts_with("matn."), "new command {} must be matn.*", cmd.id);
+                        assert!(
+                            cmd.id.starts_with("matn."),
+                            "new command {} must be matn.*",
+                            cmd.id
+                        );
                     } else {
-                        assert!(!cmd.id.starts_with("matn."), "existing command {} mis-tagged", cmd.id);
+                        assert!(
+                            !cmd.id.starts_with("matn."),
+                            "existing command {} mis-tagged",
+                            cmd.id
+                        );
                     }
                 }
             }
@@ -327,15 +393,28 @@ mod tests {
 
     #[test]
     fn familiar_editing_and_approval_present() {
-        let all: Vec<&CommandDef> = matn_tabs().iter().flat_map(|t| t.groups.iter().flat_map(|g| g.commands.iter())).collect();
+        let all: Vec<&CommandDef> = matn_tabs()
+            .iter()
+            .flat_map(|t| t.groups.iter().flat_map(|g| g.commands.iter()))
+            .collect();
         let has = |id: &str| all.iter().any(|c| c.id == id);
-        for id in ["format.bold", "edit.undo", "edit.copy", "insert.table", "file.exportPdf", "file.print"] {
+        for id in [
+            "format.bold",
+            "edit.undo",
+            "edit.copy",
+            "insert.table",
+            "file.exportPdf",
+            "file.print",
+        ] {
             assert!(has(id), "missing familiar command {id}");
         }
         assert!(has("matn.approval.approve"));
         assert!(has("matn.variable.tafqeet"));
         assert!(has("matn.page.label"));
-        assert_eq!(quick_access_commands(), ["file.save", "edit.undo", "edit.redo"]);
+        assert_eq!(
+            quick_access_commands(),
+            ["file.save", "edit.undo", "edit.redo"]
+        );
     }
 
     #[test]

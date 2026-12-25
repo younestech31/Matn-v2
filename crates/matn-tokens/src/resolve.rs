@@ -83,7 +83,10 @@ impl MergeContext {
         entity_tags: BTreeMap<String, String>,
         aliases: &[(&str, &str)],
     ) -> Self {
-        let arabic_aliases = aliases.iter().map(|(latin, arabic)| (arabic.to_string(), latin.to_string())).collect();
+        let arabic_aliases = aliases
+            .iter()
+            .map(|(latin, arabic)| (arabic.to_string(), latin.to_string()))
+            .collect();
         Self {
             values,
             variables,
@@ -121,7 +124,11 @@ impl MergeContext {
             }
             out = apply_filter(&out, f)?;
         }
-        let kind = if filters.is_empty() { "plain" } else { "filtered" };
+        let kind = if filters.is_empty() {
+            "plain"
+        } else {
+            "filtered"
+        };
         self.used_from.insert(name.to_string(), kind.to_string());
         Ok(out)
     }
@@ -134,10 +141,18 @@ impl MergeContext {
             if let Some((value, source)) = self.lookup(&name) {
                 if !value.is_empty() {
                     let rendered = self.apply_filters(&name, &value, &token.filters)?;
-                    return Ok(Resolved { value: rendered, source, note: String::new() });
+                    return Ok(Resolved {
+                        value: rendered,
+                        source,
+                        note: String::new(),
+                    });
                 }
                 self.empty.push(name.clone());
-                return Ok(Resolved { value: String::new(), source, note: "empty-value".to_string() });
+                return Ok(Resolved {
+                    value: String::new(),
+                    source,
+                    note: "empty-value".to_string(),
+                });
             }
         }
 
@@ -145,21 +160,33 @@ impl MergeContext {
         if let Some(value) = self.variables.get(&name).cloned() {
             if !value.is_empty() {
                 let rendered = self.apply_filters(&name, &value, &token.filters)?;
-                return Ok(Resolved { value: rendered, source: ResolvedSource::Variable, note: String::new() });
+                return Ok(Resolved {
+                    value: rendered,
+                    source: ResolvedSource::Variable,
+                    note: String::new(),
+                });
             }
         }
 
         // 3) entity tags from the registry (returned unfiltered, as in the reference)
         if let Some(value) = self.entity_tags.get(&name).cloned() {
             if !value.is_empty() {
-                return Ok(Resolved { value, source: ResolvedSource::Entity, note: String::new() });
+                return Ok(Resolved {
+                    value,
+                    source: ResolvedSource::Entity,
+                    note: String::new(),
+                });
             }
         }
 
         // 4) explicit default filter
         for f in &token.filters {
             if let Some(default_value) = f.strip_prefix("default=") {
-                return Ok(Resolved { value: default_value.to_string(), source: ResolvedSource::Default, note: String::new() });
+                return Ok(Resolved {
+                    value: default_value.to_string(),
+                    source: ResolvedSource::Default,
+                    note: String::new(),
+                });
             }
         }
 
@@ -167,7 +194,11 @@ impl MergeContext {
         if token.syntax != Syntax::Bracket {
             self.missing.push(name);
         }
-        Ok(Resolved { value: String::new(), source: ResolvedSource::Unresolved, note: "unresolved".to_string() })
+        Ok(Resolved {
+            value: String::new(),
+            source: ResolvedSource::Unresolved,
+            note: "unresolved".to_string(),
+        })
     }
 }
 
@@ -189,7 +220,11 @@ pub const TAFQEET_KINDS: [(&str, &str); 12] = [
 
 pub fn tafqeet_kind_for_filter(spec: &str) -> &'static str {
     let kind = spec.split('=').next().unwrap_or("").trim();
-    TAFQEET_KINDS.iter().find(|(name, _)| *name == kind).map(|(_, k)| *k).unwrap_or("")
+    TAFQEET_KINDS
+        .iter()
+        .find(|(name, _)| *name == kind)
+        .map(|(_, k)| *k)
+        .unwrap_or("")
 }
 
 /// Apply one filter. Every tafqeet filter renders words + digits.
@@ -211,13 +246,19 @@ pub fn apply_filter(value: &str, spec: &str) -> Result<String> {
         }
         "int" => {
             let parts = matn_arabic::parse_decimal(value)?;
-            let truncated = if parts.negative { -parts.int_part } else { parts.int_part };
+            let truncated = if parts.negative {
+                -parts.int_part
+            } else {
+                parts.int_part
+            };
             Ok(truncated.to_string())
         }
-        "letters" | "amount_letters" | "amount_words_with_digits" => {
-            Ok(matn_arabic::amount_to_words_full(value, "دينار جزائري", true, case)?)
+        "letters" | "amount_letters" | "amount_words_with_digits" => Ok(
+            matn_arabic::amount_to_words_full(value, "دينار جزائري", true, case)?,
+        ),
+        "date_ar" | "date_letters" | "date_words_with_digits" => {
+            Ok(date_to_words(value, true, case, true)?)
         }
-        "date_ar" | "date_letters" | "date_words_with_digits" => Ok(date_to_words(value, true, case, true)?),
         "year_letters" => Ok(year_to_words(value, true)?),
         "area" | "area_letters" | "area_words_with_digits" => {
             Ok(matn_arabic::area_to_words_full(value, case, true)?)
@@ -229,14 +270,29 @@ pub fn apply_filter(value: &str, spec: &str) -> Result<String> {
             }
             let n = parts.int_part;
             let signed = if parts.negative { -n } else { n };
-            let as_i64: i64 = signed.try_into().map_err(|_| TokensError("العدد يتجاوز الحد المدعوم للتفقيط".to_string()))?;
+            let as_i64: i64 = signed
+                .try_into()
+                .map_err(|_| TokensError("العدد يتجاوز الحد المدعوم للتفقيط".to_string()))?;
             Ok(number_to_words(as_i64, case, true)?)
         }
         "upper" => Ok(value.to_uppercase()),
         "lower" => Ok(value.to_lowercase()),
         "trim" => Ok(value.trim().to_string()),
-        "arabic_digits" => Ok(value.chars().map(|c| if c.is_ascii_digit() { char::from_u32(0x660 + c.to_digit(10).unwrap()).unwrap() } else { c }).collect()),
-        "or" => Ok(if value.is_empty() { arg.to_string() } else { value.to_string() }),
+        "arabic_digits" => Ok(value
+            .chars()
+            .map(|c| {
+                if c.is_ascii_digit() {
+                    char::from_u32(0x660 + c.to_digit(10).unwrap()).unwrap()
+                } else {
+                    c
+                }
+            })
+            .collect()),
+        "or" => Ok(if value.is_empty() {
+            arg.to_string()
+        } else {
+            value.to_string()
+        }),
         _ => Ok(format!("[filter:{kind}?]{value}")),
     }
 }
@@ -248,7 +304,10 @@ mod tests {
     use std::collections::BTreeMap;
 
     fn ctx(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
-        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
     }
 
     #[test]
@@ -272,7 +331,9 @@ mod tests {
         let r = mc.resolve(&scan("${رقم_العقد}").tokens[0], true).unwrap();
         assert_eq!(r.source, ResolvedSource::Alias);
         assert_eq!(r.value, "12/2026");
-        let r = mc.resolve(&scan("${motif|default=بدون}").tokens[0], true).unwrap();
+        let r = mc
+            .resolve(&scan("${motif|default=بدون}").tokens[0], true)
+            .unwrap();
         assert_eq!(r.source, ResolvedSource::Default);
         assert_eq!(r.value, "بدون");
     }
@@ -282,11 +343,19 @@ mod tests {
         let mut mc = MergeContext::default();
         let rep = scan("${a} ${b} ${a}");
         for t in &rep.tokens {
-            assert_eq!(mc.resolve(t, true).unwrap().source, ResolvedSource::Unresolved);
+            assert_eq!(
+                mc.resolve(t, true).unwrap().source,
+                ResolvedSource::Unresolved
+            );
         }
         assert_eq!(mc.missing, vec!["a", "b", "a"]);
         let rep2 = scan("${office_name} ${office_name_fr}");
-        let mut mc2 = MergeContext::new(ctx(&[("office_name", "مكتب"), ("office_name_fr", "Etude")]), ctx(&[]), ctx(&[]), &[]);
+        let mut mc2 = MergeContext::new(
+            ctx(&[("office_name", "مكتب"), ("office_name_fr", "Etude")]),
+            ctx(&[]),
+            ctx(&[]),
+            &[],
+        );
         assert_eq!(mc2.resolve(&rep2.tokens[0], true).unwrap().value, "مكتب");
         assert_eq!(mc2.resolve(&rep2.tokens[1], true).unwrap().value, "Etude");
     }
@@ -295,22 +364,64 @@ mod tests {
     fn golden_tafqeet_filters_words_and_digits() {
         let cases: &[(&str, &str, &str)] = &[
             ("letters", "1,5", "دينار جزائري واحد وخمسون سنتيم (1.5 دج)"),
-            ("amount_letters", "1000.75", "ألف دينار جزائري وخمسة وسبعون سنتيم (1,000.75 دج)"),
-            ("amount_words_with_digits", "2 000 000,00", "مليونان دينار جزائري (2,000,000 دج)"),
-            ("date_letters", "1998-12-12", "الثاني عشر ديسمبر عام ألف وتسعمائة وثمانية وتسعون (1998-12-12)"),
-            ("date_ar", "04/03/2026", "الرابع مارس عام ألفان وستة وعشرون (2026-03-04)"),
-            ("date_words_with_digits", "٢٠٢٦/١٢/٢٢", "الثاني والعشرون ديسمبر عام ألفان وستة وعشرون (2026-12-22)"),
+            (
+                "amount_letters",
+                "1000.75",
+                "ألف دينار جزائري وخمسة وسبعون سنتيم (1,000.75 دج)",
+            ),
+            (
+                "amount_words_with_digits",
+                "2 000 000,00",
+                "مليونان دينار جزائري (2,000,000 دج)",
+            ),
+            (
+                "date_letters",
+                "1998-12-12",
+                "الثاني عشر ديسمبر عام ألف وتسعمائة وثمانية وتسعون (1998-12-12)",
+            ),
+            (
+                "date_ar",
+                "04/03/2026",
+                "الرابع مارس عام ألفان وستة وعشرون (2026-03-04)",
+            ),
+            (
+                "date_words_with_digits",
+                "٢٠٢٦/١٢/٢٢",
+                "الثاني والعشرون ديسمبر عام ألفان وستة وعشرون (2026-12-22)",
+            ),
             ("year_letters", "2026-03-04", "ألفان وستة وعشرون (2026)"),
-            ("area_letters", "132.46", "مائة واثنان وثلاثون متر مربع وستة وأربعون ديسيمتر مربع (132.46 م²)"),
-            ("area_words_with_digits", "0.01", "ديسيمتر مربع واحد (0.01 م²)"),
+            (
+                "area_letters",
+                "132.46",
+                "مائة واثنان وثلاثون متر مربع وستة وأربعون ديسيمتر مربع (132.46 م²)",
+            ),
+            (
+                "area_words_with_digits",
+                "0.01",
+                "ديسيمتر مربع واحد (0.01 م²)",
+            ),
             ("number_letters", "125", "مائة وخمسة وعشرون (125)"),
-            ("number_words_with_digits", "1,250", "ألف ومائتان وخمسون (1,250)"),
+            (
+                "number_words_with_digits",
+                "1,250",
+                "ألف ومائتان وخمسون (1,250)",
+            ),
         ];
         for (spec, value, expected) in cases {
-            assert_eq!(apply_filter(value, spec).unwrap(), *expected, "spec={spec} value={value}");
+            assert_eq!(
+                apply_filter(value, spec).unwrap(),
+                *expected,
+                "spec={spec} value={value}"
+            );
         }
-        assert_eq!(apply_filter("2.02", "amount_letters=gen").unwrap(), "دينارين جزائريين وسنتيمين (2.02 دج)");
-        assert_eq!(apply_filter("2", "area_letters=gen").unwrap(), "مترين مربعين (2 م²)");
+        assert_eq!(
+            apply_filter("2.02", "amount_letters=gen").unwrap(),
+            "دينارين جزائريين وسنتيمين (2.02 دج)"
+        );
+        assert_eq!(
+            apply_filter("2", "area_letters=gen").unwrap(),
+            "مترين مربعين (2 م²)"
+        );
         for (spec, value) in [
             ("amount_letters", "0.001"),
             ("date_letters", "abc"),
@@ -319,10 +430,16 @@ mod tests {
             ("number_letters", "1.5"),
             ("year_letters", "2026-13-01"),
         ] {
-            assert!(apply_filter(value, spec).is_err(), "spec={spec} value={value}");
+            assert!(
+                apply_filter(value, spec).is_err(),
+                "spec={spec} value={value}"
+            );
         }
         assert_eq!(tafqeet_kind_for_filter("amount_letters=gen"), "amount");
         assert_eq!(tafqeet_kind_for_filter("money"), "");
-        assert_eq!(apply_filter("x", "nosuchfilter").unwrap(), "[filter:nosuchfilter?]x");
+        assert_eq!(
+            apply_filter("x", "nosuchfilter").unwrap(),
+            "[filter:nosuchfilter?]x"
+        );
     }
 }

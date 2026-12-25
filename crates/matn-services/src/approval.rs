@@ -16,7 +16,9 @@
 
 use crate::depot as depot_svc;
 use crate::numbering::{docs_enforced, require_depot, set_state_mirrored};
-use matn_domain::fingerprint::{draft_fingerprint as fingerprint_of, DraftFingerprintInput, FingerprintVariable};
+use matn_domain::fingerprint::{
+    draft_fingerprint as fingerprint_of, DraftFingerprintInput, FingerprintVariable,
+};
 use matn_domain::lifecycle::{Actor, GateContext, GateResult, Lifecycle, State};
 use matn_domain::signing::{resolve_signing_date, SigningDateEntry};
 use matn_storage::audit::{append as audit_append, VaultState};
@@ -48,7 +50,13 @@ pub fn working_filename(template_key: &str) -> String {
     }
     let safe: String = key
         .chars()
-        .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .map(|c| {
+            if c.is_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     let safe = safe.trim_matches('_');
     let safe = if safe.is_empty() { "doc" } else { safe };
@@ -70,7 +78,10 @@ fn wc_disk_sha(root: &Path, rel_path: &str) -> Option<String> {
     if raw.starts_with('/') {
         return None;
     }
-    if raw.split('/').any(|s| s.is_empty() || s == ".." || s == ".") {
+    if raw
+        .split('/')
+        .any(|s| s.is_empty() || s == ".." || s == ".")
+    {
         return None;
     }
     let root_canon = std::fs::canonicalize(root).ok()?;
@@ -98,11 +109,19 @@ pub(crate) fn signing_entries(conn: &Connection, depot_id: i64) -> Result<Vec<Si
 
 /// Full signing resolution for a depot (office default setting +
 /// depot override), as `resolve_signing_date(depot_id)` in the reference.
-pub(crate) fn resolve_signing(conn: &Connection, depot: &depots::DepotRow) -> Result<matn_domain::signing::ResolvedSigning> {
+pub(crate) fn resolve_signing(
+    conn: &Connection,
+    depot: &depots::DepotRow,
+) -> Result<matn_domain::signing::ResolvedSigning> {
     let default_rule = misc::setting_get(conn, "signing.date_rule", Some("last"))?
         .unwrap_or_else(|| "last".to_string());
     let entries = signing_entries(conn, depot.id)?;
-    Ok(resolve_signing_date(&default_rule, &depot.signing_date_rule, &entries, None))
+    Ok(resolve_signing_date(
+        &default_rule,
+        &depot.signing_date_rule,
+        &entries,
+        None,
+    ))
 }
 
 fn resolved_signing_rule(conn: &Connection, depot: &depots::DepotRow) -> String {
@@ -111,7 +130,9 @@ fn resolved_signing_rule(conn: &Connection, depot: &depots::DepotRow) -> String 
         .flatten()
         .unwrap_or_else(|| "last".to_string());
     match signing_entries(conn, depot.id) {
-        Ok(entries) => resolve_signing_date(&default_rule, &depot.signing_date_rule, &entries, None).rule,
+        Ok(entries) => {
+            resolve_signing_date(&default_rule, &depot.signing_date_rule, &entries, None).rule
+        }
         Err(_) => "last".to_string(),
     }
 }
@@ -126,9 +147,17 @@ pub(crate) fn draft_exclusions(conn: &Connection, draft_id: i64) -> Vec<i64> {
 }
 
 /// Deterministic draft fingerprint (reference `_compute_draft_fingerprint`).
-pub fn compute_draft_fingerprint(conn: &Connection, vault: &Vault, depot_id: i64) -> Result<String> {
+pub fn compute_draft_fingerprint(
+    conn: &Connection,
+    vault: &Vault,
+    depot_id: i64,
+) -> Result<String> {
     let office_templates = crate::office_templates::office_template_fingerprints(conn, vault)?;
-    let office_templates = if office_templates.is_empty() { None } else { Some(office_templates) };
+    let office_templates = if office_templates.is_empty() {
+        None
+    } else {
+        Some(office_templates)
+    };
     let depot = require_depot(conn, depot_id)?;
     let draft = match drafts::by_depot(conn, depot_id)? {
         Some(d) => d,
@@ -136,11 +165,19 @@ pub fn compute_draft_fingerprint(conn: &Connection, vault: &Vault, depot_id: i64
     };
     let mut variables: Vec<FingerprintVariable> = drafts::variables_for(conn, draft.id)?
         .into_iter()
-        .map(|v| FingerprintVariable { name: v.name, vtype: v.vtype, value: v.value })
+        .map(|v| FingerprintVariable {
+            name: v.name,
+            vtype: v.vtype,
+            value: v.value,
+        })
         .collect();
     variables.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(fingerprint_of(&DraftFingerprintInput {
-        revision_no: if draft.revision_no == 0 { 1 } else { draft.revision_no },
+        revision_no: if draft.revision_no == 0 {
+            1
+        } else {
+            draft.revision_no
+        },
         markdown: draft.markdown,
         variables,
         exclusions: draft_exclusions(conn, draft.id),
@@ -149,7 +186,11 @@ pub fn compute_draft_fingerprint(conn: &Connection, vault: &Vault, depot_id: i64
         party1: depot.party1,
         party2: depot.party2,
         declared_value: depot.declared_value,
-        type_acte_id: if depot.type_acte_id == 0 { None } else { Some(depot.type_acte_id) },
+        type_acte_id: if depot.type_acte_id == 0 {
+            None
+        } else {
+            Some(depot.type_acte_id)
+        },
         office_templates,
     }))
 }
@@ -209,7 +250,12 @@ pub fn working_copy_status(
 // Lifecycle context + gates
 // ---------------------------------------------------------------------------
 
-pub fn lifecycle_context(conn: &Connection, vault: &Vault, wc_root: &Path, depot_id: i64) -> Result<GateContext> {
+pub fn lifecycle_context(
+    conn: &Connection,
+    vault: &Vault,
+    wc_root: &Path,
+    depot_id: i64,
+) -> Result<GateContext> {
     let depot = require_depot(conn, depot_id)?;
     let acte = actes::by_depot(conn, depot_id)?;
     let draft = drafts::by_depot(conn, depot_id)?;
@@ -219,31 +265,46 @@ pub fn lifecycle_context(conn: &Connection, vault: &Vault, wc_root: &Path, depot
     if let Some(d) = &draft {
         for v in drafts::variables_for(conn, d.id)? {
             values.insert(v.name.clone(), v.value.clone());
-            var_rows.push(VariableRow { name: v.name, vtype: v.vtype, value: v.value });
+            var_rows.push(VariableRow {
+                name: v.name,
+                vtype: v.vtype,
+                value: v.value,
+            });
         }
     }
-    let (markdown, clause_count, draft_warnings, preamble_present, unfilled): (String, usize, Vec<String>, bool, Vec<String>) =
-        match &draft {
-            Some(d) => {
-                let parsed = matn_authoring::parse(&d.markdown, false);
-                let unfilled = matn_authoring::unresolved_in(&d.markdown, &values);
-                (
-                    d.markdown.clone(),
-                    parsed.clauses.len(),
-                    parsed.warnings.clone(),
-                    parsed.warnings.iter().any(|w| w.starts_with("PREAMBLE_PRESENT")),
-                    unfilled,
-                )
-            }
-            None => (String::new(), 0, Vec::new(), false, Vec::new()),
-        };
+    let (markdown, clause_count, draft_warnings, preamble_present, unfilled): (
+        String,
+        usize,
+        Vec<String>,
+        bool,
+        Vec<String>,
+    ) = match &draft {
+        Some(d) => {
+            let parsed = matn_authoring::parse(&d.markdown, false);
+            let unfilled = matn_authoring::unresolved_in(&d.markdown, &values);
+            (
+                d.markdown.clone(),
+                parsed.clauses.len(),
+                parsed.warnings.clone(),
+                parsed
+                    .warnings
+                    .iter()
+                    .any(|w| w.starts_with("PREAMBLE_PRESENT")),
+                unfilled,
+            )
+        }
+        None => (String::new(), 0, Vec::new(), false, Vec::new()),
+    };
 
     let typed_errors: Vec<String> = if draft.is_some() {
         let mut names: BTreeSet<String> = BTreeSet::new();
         for p in persons::all(conn)? {
             names.insert(p.full_name());
         }
-        let ctx = TypedContext { person_full_names: names, nae_list: None };
+        let ctx = TypedContext {
+            person_full_names: names,
+            nae_list: None,
+        };
         let validation = validate_variables(&markdown, &var_rows, &ctx);
         validation
             .errors
@@ -275,13 +336,25 @@ pub fn lifecycle_context(conn: &Connection, vault: &Vault, wc_root: &Path, depot
 
     let first_ref = |rows: Vec<matn_storage::repos::actes::IntegrationRefRow>| -> Option<String> {
         rows.into_iter().find_map(|r| {
-            if r.ref_no.trim().is_empty() { None } else { Some(r.ref_no) }
+            if r.ref_no.trim().is_empty() {
+                None
+            } else {
+                Some(r.ref_no)
+            }
         })
     };
     let (registration_ref, publication_ref, delivery_ref, archive_ref) = match &acte {
         Some(a) => {
-            let regs = first_ref(actes::integrations_for_acte(conn, a.id, Some("registration"))?);
-            let pubs = first_ref(actes::integrations_for_acte(conn, a.id, Some("publication"))?);
+            let regs = first_ref(actes::integrations_for_acte(
+                conn,
+                a.id,
+                Some("registration"),
+            )?);
+            let pubs = first_ref(actes::integrations_for_acte(
+                conn,
+                a.id,
+                Some("publication"),
+            )?);
             let delivery = if actes::deliveries_for_acte(conn, a.id)?.is_empty() {
                 None
             } else {
@@ -313,7 +386,10 @@ pub fn lifecycle_context(conn: &Connection, vault: &Vault, wc_root: &Path, depot
             for code in ["UNRESOLVED_TOKEN", "LEFTOVER_TOKEN", "TECHNICAL_ARTIFACT"] {
                 unres.extend(vr.items_of(code));
             }
-            (unres.into_iter().collect::<Vec<_>>(), vr.items_of("EMPTY_CRITICAL"))
+            (
+                unres.into_iter().collect::<Vec<_>>(),
+                vr.items_of("EMPTY_CRITICAL"),
+            )
         }
         None => (Vec::new(), Vec::new()),
     };
@@ -328,14 +404,26 @@ pub fn lifecycle_context(conn: &Connection, vault: &Vault, wc_root: &Path, depot
         render_empty,
         draft_warnings,
         working_copy_verified: wc.up_to_date,
-        working_copy_reason: if wc.reason.is_empty() { None } else { Some(wc.reason) },
+        working_copy_reason: if wc.reason.is_empty() {
+            None
+        } else {
+            Some(wc.reason)
+        },
         revision_attested,
         revision_no,
         is_approved: depot.is_approved != 0,
         is_indexed: depot.is_indexed != 0,
         generated_ok,
-        type_acte_id: if depot.type_acte_id == 0 { None } else { Some(depot.type_acte_id.to_string()) },
-        declared_value: if depot.declared_value == 0.0 { None } else { Some(depot.declared_value.to_string()) },
+        type_acte_id: if depot.type_acte_id == 0 {
+            None
+        } else {
+            Some(depot.type_acte_id.to_string())
+        },
+        declared_value: if depot.declared_value == 0.0 {
+            None
+        } else {
+            Some(depot.declared_value.to_string())
+        },
         party1: depot.party1.clone(),
         missing_documents: depot_svc::missing_documents(conn, depot_id)?,
         docs_enforced: docs_enforced(conn, depot.type_acte_id)?,
@@ -360,15 +448,31 @@ pub fn evaluate(
     actor: &str,
 ) -> Result<GateResult> {
     let depot = require_depot(conn, depot_id)?;
-    let target_state = State::from_code(target).ok_or_else(|| msg(format!("حالة غير معروفة: {target}")))?;
+    let target_state =
+        State::from_code(target).ok_or_else(|| msg(format!("حالة غير معروفة: {target}")))?;
     let ctx = lifecycle_context(conn, vault, wc_root, depot_id)?;
-    Ok(Lifecycle::evaluate(source_state(&depot.state), target_state, &Actor::new(actor), &ctx))
+    Ok(Lifecycle::evaluate(
+        source_state(&depot.state),
+        target_state,
+        &Actor::new(actor),
+        &ctx,
+    ))
 }
 
-pub fn next_step(conn: &Connection, vault: &Vault, wc_root: &Path, depot_id: i64, actor: &str) -> Result<Option<State>> {
+pub fn next_step(
+    conn: &Connection,
+    vault: &Vault,
+    wc_root: &Path,
+    depot_id: i64,
+    actor: &str,
+) -> Result<Option<State>> {
     let depot = require_depot(conn, depot_id)?;
     let ctx = lifecycle_context(conn, vault, wc_root, depot_id)?;
-    Ok(Lifecycle::best_next(source_state(&depot.state), &Actor::new(actor), &ctx))
+    Ok(Lifecycle::best_next(
+        source_state(&depot.state),
+        &Actor::new(actor),
+        &ctx,
+    ))
 }
 
 /// Advance the lifecycle (reference `advance`): APPROVED is refused
@@ -417,7 +521,6 @@ pub fn advance(
     set_state_mirrored(conn, depot_id, target, &actor_obj.label(), reason)
 }
 
-
 // ---------------------------------------------------------------------------
 // approve() — VER-01/VER-02 (verify, freeze, seal)
 // ---------------------------------------------------------------------------
@@ -441,9 +544,12 @@ pub fn approve(
     notes: &str,
 ) -> Result<ApproveOutcome> {
     let depot = require_depot(conn, depot_id)?;
-    let draft = drafts::by_depot(conn, depot_id)?
-        .ok_or_else(|| msg("لا توجد مسوّدة لهذا الملف"))?;
-    let current_revision = if draft.revision_no == 0 { 1 } else { draft.revision_no };
+    let draft = drafts::by_depot(conn, depot_id)?.ok_or_else(|| msg("لا توجد مسوّدة لهذا الملف"))?;
+    let current_revision = if draft.revision_no == 0 {
+        1
+    } else {
+        draft.revision_no
+    };
     let already = misc::attestations_for_depot(conn, depot_id)?
         .iter()
         .any(|a| a.revision_no == current_revision);
@@ -452,7 +558,14 @@ pub fn approve(
             "الإصدار {current_revision} معتمَد مسبقًا (REQ-VER-01) — افتح إصدارًا جديدًا للتعديل"
         )));
     }
-    let gate = evaluate(conn, vault, wc_root, depot_id, State::Approved.code(), signer)?;
+    let gate = evaluate(
+        conn,
+        vault,
+        wc_root,
+        depot_id,
+        State::Approved.code(),
+        signer,
+    )?;
     if !gate.ok {
         return Err(msg(format!("لا يمكن الاعتماد: {}", gate.reasons.join(" | "))));
     }
@@ -468,7 +581,11 @@ pub fn approve(
     };
     let vr = matn_validation::validate_render(&report, Some(&scanned), &opts);
     if !vr.ok() {
-        let errs: Vec<String> = vr.errors().iter().map(matn_validation::format_issue).collect();
+        let errs: Vec<String> = vr
+            .errors()
+            .iter()
+            .map(matn_validation::format_issue)
+            .collect();
         return Err(msg(format!("الوثيقة غير صالحة: {}", errs.join(" | "))));
     }
 
@@ -476,9 +593,12 @@ pub fn approve(
     // Effective template fingerprint (bundled default until the
     // office-template service port; identical for uncustomized offices).
     let template_sha = crate::office_templates::template_fingerprint(conn, vault, "acte")?;
-    let acte_ref = acte
-        .as_ref()
-        .map(|a| matn_domain::attestation::ActeRef { id: a.id, year: a.year, num: a.num, bis: a.bis });
+    let acte_ref = acte.as_ref().map(|a| matn_domain::attestation::ActeRef {
+        id: a.id,
+        year: a.year,
+        num: a.num,
+        bis: a.bis,
+    });
     let created_at = matn_storage::utcnow();
     let att = matn_domain::attestation::build_attestation(
         depot.id,
@@ -548,7 +668,13 @@ pub fn approve(
 
     drafts::freeze(conn, draft.id)?;
     depots::set_approved(conn, depot_id, None)?;
-    set_state_mirrored(conn, depot_id, State::Approved.code(), &Actor::new(signer).label(), &att.number)?;
+    set_state_mirrored(
+        conn,
+        depot_id,
+        State::Approved.code(),
+        &Actor::new(signer).label(),
+        &att.number,
+    )?;
     let sha16 = &stored.sha256[..16.min(stored.sha256.len())];
     audit_append(
         conn,
@@ -563,7 +689,10 @@ pub fn approve(
 
     let attestation = misc::attestation_by_depot(conn, depot_id)?
         .ok_or_else(|| msg("attestation missing after create"))?;
-    Ok(ApproveOutcome { attestation, file: stored })
+    Ok(ApproveOutcome {
+        attestation,
+        file: stored,
+    })
 }
 
 #[cfg(test)]
@@ -574,7 +703,8 @@ mod tests {
     use std::path::PathBuf;
 
     fn test_dirs(tag: &str) -> (Vault, PathBuf) {
-        let base = std::env::temp_dir().join(format!("matn-approval-test-{tag}-{}", std::process::id()));
+        let base =
+            std::env::temp_dir().join(format!("matn-approval-test-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let vault_root = base.join("vault");
         let wc_root = base.join("wc");
@@ -584,38 +714,98 @@ mod tests {
 
     fn seed_drafted(conn: &Connection) -> (i64, i64) {
         // Person registry entry so typed person variables validate.
-        persons::create(conn, &persons::PersonRow {
-            id: 0,
-            kind: "natural".into(),
-            first_name: "أحمد".into(),
-            last_name: "بن يوسف".into(),
-            father_name: String::new(), mother_name: String::new(), birth_date: "1990-01-01".into(),
-            birth_place: "وهران".into(), id_number: "123".into(), id_issued_at: String::new(),
-            job: String::new(), nationality: "جزائرية".into(), address: String::new(),
-            legal_form: String::new(), legal_name: String::new(), legal_address: String::new(),
-            rc_number: String::new(), rc_date: String::new(), nif: String::new(), capital: 0.0,
-            nae: String::new(), created_at: "2026-03-01T00:00:00Z".into(),
-        })
+        persons::create(
+            conn,
+            &persons::PersonRow {
+                id: 0,
+                kind: "natural".into(),
+                first_name: "أحمد".into(),
+                last_name: "بن يوسف".into(),
+                father_name: String::new(),
+                mother_name: String::new(),
+                birth_date: "1990-01-01".into(),
+                birth_place: "وهران".into(),
+                id_number: "123".into(),
+                id_issued_at: String::new(),
+                job: String::new(),
+                nationality: "جزائرية".into(),
+                address: String::new(),
+                legal_form: String::new(),
+                legal_name: String::new(),
+                legal_address: String::new(),
+                rc_number: String::new(),
+                rc_date: String::new(),
+                nif: String::new(),
+                capital: 0.0,
+                nae: String::new(),
+                created_at: "2026-03-01T00:00:00Z".into(),
+            },
+        )
         .unwrap();
-        conn.execute("INSERT INTO type_acte(id, label_ar) VALUES(1, 'بيع عقار')", []).unwrap();
-        misc::save_office(conn, &misc::OfficeRow {
-            id: 1, name_ar: "مكتب الأستاذ".into(), name_fr: "Office du Notaire".into(),
-            addr_ar: "الجزائر العاصمة".into(), addr_fr: String::new(), wilaya: "الجزائر".into(),
-            baladia: "الجزائر الوسطى".into(), tasjil_office: "001".into(), tel: "021000000".into(),
-            fax: String::new(), mail: String::new(), letters_ar: String::new(), letters_fr: String::new(),
-            num_pattern: "{num}/{year}".into(), num_pad: 0, allow_duplicate: 0,
-        })
+        conn.execute(
+            "INSERT INTO type_acte(id, label_ar) VALUES(1, 'بيع عقار')",
+            [],
+        )
         .unwrap();
-        let depot_id = depots::create(conn, &depots::DepotRow {
-            id: 0, ref_no: 1, year: 2026, received_at: "2026-03-01".into(),
-            party1: "أحمد بن يوسف".into(), party2: "محمد".into(), phone1: String::new(), phone2: String::new(),
-            type_acte_id: 1, declared_value: 500000.0, priority: 0, assigned_to: String::new(),
-            note: String::new(), complete: 0, signature_at: String::new(), state: "DRAFTED".into(),
-            created_at: "2026-03-01T00:00:00Z".into(), is_approved: 0, approved_at: String::new(),
-            is_indexed: 0, indexed_at: String::new(), signing_date_rule: String::new(),
-        })
+        misc::save_office(
+            conn,
+            &misc::OfficeRow {
+                id: 1,
+                name_ar: "مكتب الأستاذ".into(),
+                name_fr: "Office du Notaire".into(),
+                addr_ar: "الجزائر العاصمة".into(),
+                addr_fr: String::new(),
+                wilaya: "الجزائر".into(),
+                baladia: "الجزائر الوسطى".into(),
+                tasjil_office: "001".into(),
+                tel: "021000000".into(),
+                fax: String::new(),
+                mail: String::new(),
+                letters_ar: String::new(),
+                letters_fr: String::new(),
+                num_pattern: "{num}/{year}".into(),
+                num_pad: 0,
+                allow_duplicate: 0,
+            },
+        )
         .unwrap();
-        let draft = drafts::ensure_by_depot(conn, depot_id, None, "# الحضور\nحضر [البائع] واتفقا.", "RTL", None).unwrap();
+        let depot_id = depots::create(
+            conn,
+            &depots::DepotRow {
+                id: 0,
+                ref_no: 1,
+                year: 2026,
+                received_at: "2026-03-01".into(),
+                party1: "أحمد بن يوسف".into(),
+                party2: "محمد".into(),
+                phone1: String::new(),
+                phone2: String::new(),
+                type_acte_id: 1,
+                declared_value: 500000.0,
+                priority: 0,
+                assigned_to: String::new(),
+                note: String::new(),
+                complete: 0,
+                signature_at: String::new(),
+                state: "DRAFTED".into(),
+                created_at: "2026-03-01T00:00:00Z".into(),
+                is_approved: 0,
+                approved_at: String::new(),
+                is_indexed: 0,
+                indexed_at: String::new(),
+                signing_date_rule: String::new(),
+            },
+        )
+        .unwrap();
+        let draft = drafts::ensure_by_depot(
+            conn,
+            depot_id,
+            None,
+            "# الحضور\nحضر [البائع] واتفقا.",
+            "RTL",
+            None,
+        )
+        .unwrap();
         (depot_id, draft.id)
     }
 
@@ -630,10 +820,15 @@ mod tests {
         assert!(!gate.ok);
         let joined = gate.reasons.join(" | ");
         assert!(joined.contains("البائع"), "unexpected: {joined}");
-        assert!(joined.contains("نسخة العمل") || joined.contains("تحميل"), "unexpected: {joined}");
+        assert!(
+            joined.contains("نسخة العمل") || joined.contains("تحميل"),
+            "unexpected: {joined}"
+        );
 
         // APPROVED via advance() is always refused (approve() owns it).
-        assert!(advance(&conn, &vault, &wc_root, depot_id, "APPROVED", "local", true, "سبب").is_err());
+        assert!(
+            advance(&conn, &vault, &wc_root, depot_id, "APPROVED", "local", true, "سبب").is_err()
+        );
 
         // Fill the variable and record the working-copy fingerprint (legacy path).
         drafts::upsert_variable(&conn, draft_id, "البائع", "person", "أحمد بن يوسف").unwrap();
@@ -643,7 +838,10 @@ mod tests {
 
         let gate = evaluate(&conn, &vault, &wc_root, depot_id, "APPROVED", "local").unwrap();
         assert!(gate.ok, "reasons: {:?}", gate.reasons);
-        assert_eq!(next_step(&conn, &vault, &wc_root, depot_id, "local").unwrap(), Some(State::Approved));
+        assert_eq!(
+            next_step(&conn, &vault, &wc_root, depot_id, "local").unwrap(),
+            Some(State::Approved)
+        );
 
         // Fingerprint tracks edits: change text → working copy stale again.
         drafts::save_markdown(&conn, draft_id, "# الحضور\nحضر [البائع] واتفقا على تعديل.").unwrap();
@@ -653,7 +851,9 @@ mod tests {
         assert!(!gate.ok);
 
         // Force without a written reason is refused (REQ-AUD-01); with one it passes + audits.
-        assert!(advance(&conn, &vault, &wc_root, depot_id, "APPROVED", "local", true, "  ").is_err());
+        assert!(
+            advance(&conn, &vault, &wc_root, depot_id, "APPROVED", "local", true, "  ").is_err()
+        );
         assert!(advance(&conn, &vault, &wc_root, depot_id, "APPROVED", "local", true, "").is_err());
         // ^ still APPROVED → approve()-only refusal wins before the gate.
 
@@ -662,7 +862,9 @@ mod tests {
         let (vault2, wc2) = test_dirs("force");
         let (d2, _draft2) = seed_drafted(&conn2);
         // DRAFTED → INDEXED is not a legal pair and is_approved=0 → indexing refusal.
-        let err = advance(&conn2, &vault2, &wc2, d2, "INDEXED", "local", true, "تجاوز").unwrap_err().to_string();
+        let err = advance(&conn2, &vault2, &wc2, d2, "INDEXED", "local", true, "تجاوز")
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("قبل اعتماد"), "unexpected: {err}");
 
         let _ = std::fs::remove_dir_all(wc_root.parent().unwrap());
@@ -688,12 +890,22 @@ mod tests {
         // Register the record with matching sha → up_to_date.
         let sha = matn_domain::sha256_hex(b"docx-bytes");
         let fp = compute_draft_fingerprint(&conn, &vault, depot_id).unwrap();
-        misc::working_copy_upsert(&conn, &misc::WorkingCopyRow {
-            id: 0, depot_id, template_key: "acte".into(), revision_no: 1,
-            rel_path: rel.clone(), file_sha256: sha.clone(), draft_fingerprint: fp.clone(),
-            file_bytes: 10, status: "up_to_date".into(),
-            last_generated_at: "2026-03-02T00:00:00Z".into(), updated_at: "2026-03-02T00:00:00Z".into(),
-        })
+        misc::working_copy_upsert(
+            &conn,
+            &misc::WorkingCopyRow {
+                id: 0,
+                depot_id,
+                template_key: "acte".into(),
+                revision_no: 1,
+                rel_path: rel.clone(),
+                file_sha256: sha.clone(),
+                draft_fingerprint: fp.clone(),
+                file_bytes: 10,
+                status: "up_to_date".into(),
+                last_generated_at: "2026-03-02T00:00:00Z".into(),
+                updated_at: "2026-03-02T00:00:00Z".into(),
+            },
+        )
         .unwrap();
         let wc = working_copy_status(&conn, &vault, &wc_root, depot_id, "acte").unwrap();
         assert_eq!(wc.status, "up_to_date", "reason: {}", wc.reason);
@@ -714,8 +926,14 @@ mod tests {
     fn filename_shapes() {
         assert_eq!(working_filename("acte"), "نسخة العمل.docx");
         assert_eq!(working_filename(""), "نسخة العمل.docx");
-        assert_eq!(working_filename("copie acte"), "نسخة العمل - copie_acte.docx");
-        assert_eq!(build_rel_path(2025, 980, "acte"), "2025/980-2025/نسخة العمل.docx");
+        assert_eq!(
+            working_filename("copie acte"),
+            "نسخة العمل - copie_acte.docx"
+        );
+        assert_eq!(
+            build_rel_path(2025, 980, "acte"),
+            "2025/980-2025/نسخة العمل.docx"
+        );
     }
 
     #[test]
@@ -725,7 +943,9 @@ mod tests {
         let (depot_id, draft_id) = seed_drafted(&conn);
 
         // Gate refusal while unfilled + no working copy.
-        let err = approve(&conn, &vault, &wc_root, depot_id, "local", "").unwrap_err().to_string();
+        let err = approve(&conn, &vault, &wc_root, depot_id, "local", "")
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("لا يمكن الاعتماد"), "unexpected: {err}");
 
         drafts::upsert_variable(&conn, draft_id, "البائع", "person", "أحمد بن يوسف").unwrap();
@@ -744,10 +964,14 @@ mod tests {
         let frozen = drafts::by_depot(&conn, depot_id).unwrap().unwrap();
         assert_ne!(frozen.frozen, 0);
         let files = misc::generated_for_depot(&conn, depot_id, Some("official")).unwrap();
-        assert!(files.iter().any(|f| f.attested == 1 && f.template_key == "acte"));
+        assert!(files
+            .iter()
+            .any(|f| f.attested == 1 && f.template_key == "acte"));
 
         // Same revision cannot be approved twice.
-        let err = approve(&conn, &vault, &wc_root, depot_id, "local", "").unwrap_err().to_string();
+        let err = approve(&conn, &vault, &wc_root, depot_id, "local", "")
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("معتمَد مسبقًا"), "unexpected: {err}");
 
         let _ = std::fs::remove_dir_all(wc_root.parent().unwrap());
@@ -762,15 +986,26 @@ mod tests {
 
         let fp_before = compute_draft_fingerprint(&conn, &vault, depot_id).unwrap();
         drafts::record_working_copy(&conn, draft_id, &fp_before, "docxsha", None).unwrap();
-        assert!(evaluate(&conn, &vault, &wc_root, depot_id, "APPROVED", "local").unwrap().ok);
+        assert!(
+            evaluate(&conn, &vault, &wc_root, depot_id, "APPROVED", "local")
+                .unwrap()
+                .ok
+        );
 
         // Activating an office template enters the fingerprint → the
         // working copy goes stale and the gate closes again.
-        let acte = matn_templates::bundled_template_bytes("acte").unwrap().to_vec();
-        crate::office_templates::import_office_template(&conn, &vault, "acte", &acte, "local").unwrap();
+        let acte = matn_templates::bundled_template_bytes("acte")
+            .unwrap()
+            .to_vec();
+        crate::office_templates::import_office_template(&conn, &vault, "acte", &acte, "local")
+            .unwrap();
         let fp_after = compute_draft_fingerprint(&conn, &vault, depot_id).unwrap();
         assert_ne!(fp_before, fp_after);
-        assert!(!evaluate(&conn, &vault, &wc_root, depot_id, "APPROVED", "local").unwrap().ok);
+        assert!(
+            !evaluate(&conn, &vault, &wc_root, depot_id, "APPROVED", "local")
+                .unwrap()
+                .ok
+        );
 
         drafts::record_working_copy(&conn, draft_id, &fp_after, "docxsha", None).unwrap();
         let out = approve(&conn, &vault, &wc_root, depot_id, "local", "").unwrap();

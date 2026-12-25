@@ -12,9 +12,12 @@ pub mod pagination;
 
 use std::fmt;
 
-pub use dates::{area_to_words_full, CalDate, area_to_words, date_to_words, day_month_to_words, day_month_year_with_digits, parse_date, year_to_words};
-pub use numbers::{amount_to_words_full, GrammaticalCase, amount_to_words, number_to_words};
+pub use dates::{
+    area_to_words, area_to_words_full, date_to_words, day_month_to_words,
+    day_month_year_with_digits, parse_date, year_to_words, CalDate,
+};
 pub use linguist::{agree_phrase, inflect, role_label, tafqeet, ROLE_LABELS_AR};
+pub use numbers::{amount_to_words, amount_to_words_full, number_to_words, GrammaticalCase};
 pub use pagination::{format_page_label, page_ordinal_feminine};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,8 +92,14 @@ pub fn parse_decimal(value: &str) -> Result<DecimalParts> {
         _ => (false, text.as_str()),
     };
     if unsigned.is_empty()
-        || !unsigned.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(false)
-        || !unsigned.bytes().all(|b| b.is_ascii_digit() || b == b'.' || b == b',')
+        || !unsigned
+            .chars()
+            .next()
+            .map(|c| c.is_ascii_digit())
+            .unwrap_or(false)
+        || !unsigned
+            .bytes()
+            .all(|b| b.is_ascii_digit() || b == b'.' || b == b',')
     {
         return err("ليست قيمة رقمية صالحة");
     }
@@ -98,7 +107,11 @@ pub fn parse_decimal(value: &str) -> Result<DecimalParts> {
     let has_comma = unsigned.contains(',');
     let has_dot = unsigned.contains('.');
     let (int_text, frac): (String, String) = if has_comma && has_dot {
-        let dec = if unsigned.rfind(',').unwrap() > unsigned.rfind('.').unwrap() { ',' } else { '.' };
+        let dec = if unsigned.rfind(',').unwrap() > unsigned.rfind('.').unwrap() {
+            ','
+        } else {
+            '.'
+        };
         let group = if dec == ',' { '.' } else { ',' };
         let pos = unsigned.rfind(dec).unwrap();
         let (integer, fraction) = unsigned.split_at(pos);
@@ -109,16 +122,26 @@ pub fn parse_decimal(value: &str) -> Result<DecimalParts> {
         (validate_groups(integer, group)?, fraction.to_string())
     } else if has_comma {
         let parts: Vec<&str> = unsigned.split(',').collect();
-        if parts.len() == 2 && !parts[1].is_empty() && parts[1].len() <= 2 && parts.iter().all(|p| all_digits(p)) {
+        if parts.len() == 2
+            && !parts[1].is_empty()
+            && parts[1].len() <= 2
+            && parts.iter().all(|p| all_digits(p))
+        {
             (parts[0].to_string(), parts[1].to_string())
-        } else if all_digits(parts[0]) && parts[0].len() <= 3 && parts[1..].iter().all(|p| p.len() == 3 && all_digits(p)) {
+        } else if all_digits(parts[0])
+            && parts[0].len() <= 3
+            && parts[1..].iter().all(|p| p.len() == 3 && all_digits(p))
+        {
             (parts[1..].concat(), String::new())
         } else {
             return err("فواصل الرقم غير صالحة");
         }
     } else if unsigned.matches('.').count() > 1 {
         let parts: Vec<&str> = unsigned.split('.').collect();
-        if !(all_digits(parts[0]) && parts[0].len() <= 3 && parts[1..].iter().all(|p| p.len() == 3 && all_digits(p))) {
+        if !(all_digits(parts[0])
+            && parts[0].len() <= 3
+            && parts[1..].iter().all(|p| p.len() == 3 && all_digits(p)))
+        {
             return err("فواصل الرقم غير صالحة");
         }
         (parts.concat(), String::new())
@@ -133,7 +156,11 @@ pub fn parse_decimal(value: &str) -> Result<DecimalParts> {
         Ok(n) => n,
         Err(_) => return err("العدد يتجاوز الحد المدعوم للتفقيط"),
     };
-    Ok(DecimalParts { negative, int_part, frac })
+    Ok(DecimalParts {
+        negative,
+        int_part,
+        frac,
+    })
 }
 
 impl DecimalParts {
@@ -184,7 +211,11 @@ pub fn group_thousands(mut n: u128) -> String {
     while n > 0 {
         let chunk = n % 1000;
         n /= 1000;
-        chunks.push(if n == 0 { chunk.to_string() } else { format!("{chunk:03}") });
+        chunks.push(if n == 0 {
+            chunk.to_string()
+        } else {
+            format!("{chunk:03}")
+        });
     }
     chunks.reverse();
     chunks.join(",")
@@ -238,7 +269,10 @@ mod tests {
         m.insert("1000.50", "ألف دينار جزائري وخمسون سنتيم");
         m.insert("1000.75", "ألف دينار جزائري وخمسة وسبعون سنتيم");
         m.insert("12500000.00", "اثنا عشر مليون وخمسمائة ألف دينار جزائري");
-        m.insert("12500000.50", "اثنا عشر مليون وخمسمائة ألف دينار جزائري وخمسون سنتيم");
+        m.insert(
+            "12500000.50",
+            "اثنا عشر مليون وخمسمائة ألف دينار جزائري وخمسون سنتيم",
+        );
         m.insert("0.01", "سنتيم واحد");
         m.insert("0.50", "خمسون سنتيم");
         m.insert("1.01", "دينار جزائري واحد وسنتيم واحد");
@@ -273,14 +307,21 @@ mod tests {
         for (value, expected_cents) in cases {
             let expected: i128 = expected_cents.replace('.', "").parse().unwrap();
             // expected_cents has exactly 2dp, removing '.' yields cents (sign-safe here)
-            assert_eq!(parse_amount_cents(value).unwrap(), expected, "value={value:?}");
+            assert_eq!(
+                parse_amount_cents(value).unwrap(),
+                expected,
+                "value={value:?}"
+            );
         }
     }
 
     #[test]
     fn golden_money_errors() {
         for value in ["abc", "-1", "0.001", "1.2345", "1000000000000000", "1,2,3"] {
-            assert!(amount_to_words(value).is_err(), "value={value} must be rejected");
+            assert!(
+                amount_to_words(value).is_err(),
+                "value={value} must be rejected"
+            );
         }
     }
 
@@ -301,6 +342,11 @@ mod tests {
     }
 
     fn amount_to_words_with(value: &str, with_numbers: bool) -> Result<String> {
-        crate::numbers::amount_to_words_full(value, "دينار جزائري", with_numbers, GrammaticalCase::Nom)
+        crate::numbers::amount_to_words_full(
+            value,
+            "دينار جزائري",
+            with_numbers,
+            GrammaticalCase::Nom,
+        )
     }
 }

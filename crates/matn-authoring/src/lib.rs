@@ -14,13 +14,14 @@ pub mod linguist_review;
 pub mod modele;
 
 pub use modele::{
-    create_label as modele_create_label, delete_blocked_message, duplicate_label, list_modeles, modele_clauses,
-    serialize_summary, update_label as modele_update_label, validate_modele_markdown, ModeleRow, ModeleSummary,
+    create_label as modele_create_label, delete_blocked_message, duplicate_label, list_modeles,
+    modele_clauses, serialize_summary, update_label as modele_update_label,
+    validate_modele_markdown, ModeleRow, ModeleSummary,
 };
 
 pub use linguist_review::{
-    analyze as linguist_analyze, apply_suggestions, clean_spacing, dedup_prepositions, BoundRole, LinguistReport,
-    Suggestion as LinguistSuggestion, VariableTypeInfo,
+    analyze as linguist_analyze, apply_suggestions, clean_spacing, dedup_prepositions, BoundRole,
+    LinguistReport, Suggestion as LinguistSuggestion, VariableTypeInfo,
 };
 
 use matn_tokens::{apply_filter, scan_with, Syntax, Token};
@@ -29,7 +30,8 @@ use std::collections::BTreeMap;
 pub use editor_ops::{
     add_clause, delete_clause, duplicate_clause, effective_exclusions, evaluate_rule, move_clause,
     parse_clauses, remove_variable, rename_variable, serialize_clauses, structured_diff,
-    update_clause, variable_occurrences, ClauseDict, Occurrence, Rule, StructuredDiff, ALIGN_VALUES, RULE_OPS,
+    update_clause, variable_occurrences, ClauseDict, Occurrence, Rule, StructuredDiff,
+    ALIGN_VALUES, RULE_OPS,
 };
 
 /// The 12 semantic variable types (key, Arabic label).
@@ -49,19 +51,35 @@ pub const VARIABLE_TYPES: [(&str, &str); 12] = [
 ];
 
 pub const VARIABLE_TYPE_KEYS: [&str; 12] = [
-    "text", "number", "amount", "date_letters", "date_digits", "duration_months", "duration_days", "area", "nae", "person",
-    "witness", "legal_person",
+    "text",
+    "number",
+    "amount",
+    "date_letters",
+    "date_digits",
+    "duration_months",
+    "duration_days",
+    "area",
+    "nae",
+    "person",
+    "witness",
+    "legal_person",
 ];
 
 const TYPE_HINTS: &[(&[&str], &str)] = &[
     (&["تاريخ", "يوم", "date"], "date_letters"),
-    (&["مبلغ", "ثمن", "سعر", "رأسمال", "أجرة", "montant", "prix"], "amount"),
+    (
+        &["مبلغ", "ثمن", "سعر", "رأسمال", "أجرة", "montant", "prix"],
+        "amount",
+    ),
     (&["مساحة", "surface"], "area"),
     (&["عدد", "رقم ", "nombre"], "number"),
     (&["مدة", "duree", "durée"], "duration_months"),
     (&["شاهد"], "witness"),
     (&["شركة", "مؤسسة", "societe"], "legal_person"),
-    (&["السيد", "الطرف", "بائع", "مشتري", "الشريك", "المصفي"], "person"),
+    (
+        &["السيد", "الطرف", "بائع", "مشتري", "الشريك", "المصفي"],
+        "person",
+    ),
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,7 +92,12 @@ pub struct Clause {
 
 impl Clause {
     pub fn new(position: usize, title: String, body: String) -> Self {
-        Self { position, title, body, include_default: true }
+        Self {
+            position,
+            title,
+            body,
+            include_default: true,
+        }
     }
 }
 
@@ -97,7 +120,10 @@ pub struct ParsedDocument {
 
 impl ParsedDocument {
     pub fn variable_index(&self) -> BTreeMap<&str, &Variable> {
-        self.variables.iter().map(|v| (v.name.as_str(), v)).collect()
+        self.variables
+            .iter()
+            .map(|v| (v.name.as_str(), v))
+            .collect()
     }
 }
 
@@ -120,7 +146,10 @@ fn bracket_tokens(text: &str) -> Vec<Token> {
 
 /// Parse a contract body into clauses and unique interactive variables.
 pub fn parse(markdown: &str, keep_preamble: bool) -> ParsedDocument {
-    let mut doc = ParsedDocument { markdown: markdown.to_string(), ..Default::default() };
+    let mut doc = ParsedDocument {
+        markdown: markdown.to_string(),
+        ..Default::default()
+    };
     let mut bodies: Vec<Vec<String>> = Vec::new();
     let mut preamble: Vec<String> = Vec::new();
     let mut current: Option<usize> = None;
@@ -128,7 +157,8 @@ pub fn parse(markdown: &str, keep_preamble: bool) -> ParsedDocument {
     for line in markdown.lines() {
         let title = clause_title(line);
         if let Some(title) = title {
-            doc.clauses.push(Clause::new(doc.clauses.len(), title, String::new()));
+            doc.clauses
+                .push(Clause::new(doc.clauses.len(), title, String::new()));
             bodies.push(Vec::new());
             current = Some(bodies.len() - 1);
             continue;
@@ -169,7 +199,13 @@ pub fn parse(markdown: &str, keep_preamble: bool) -> ParsedDocument {
                 order.push(name.clone());
                 index.insert(
                     name.clone(),
-                    Variable { name: name.clone(), occurrences: 0, vtype: guess_type(&name).to_string(), value: String::new(), clauses: Vec::new() },
+                    Variable {
+                        name: name.clone(),
+                        occurrences: 0,
+                        vtype: guess_type(&name).to_string(),
+                        value: String::new(),
+                        clauses: Vec::new(),
+                    },
                 );
             }
             let var = index.get_mut(&name).unwrap();
@@ -189,8 +225,10 @@ pub fn parse(markdown: &str, keep_preamble: bool) -> ParsedDocument {
             }
         }
     }
-    if doc.markdown.contains("إثباتا لما ذكر") || doc.markdown.contains("إثباتاً لما ذُكر") {
-        doc.warnings.push("CLOSING_PRESENT: «إثباتاً لما ذكر» مضمنة في القالب الرسمي".into());
+    if doc.markdown.contains("إثباتا لما ذكر") || doc.markdown.contains("إثباتاً لما ذُكر")
+    {
+        doc.warnings
+            .push("CLOSING_PRESENT: «إثباتاً لما ذكر» مضمنة في القالب الرسمي".into());
     }
     doc
 }
@@ -252,10 +290,24 @@ pub fn render_clause_body(body: &str, values: &BTreeMap<String, String>) -> Stri
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Segment {
-    Text { text: String },
-    Strong { text: String },
-    Ref { text: String, raw: String },
-    Variable { name: String, raw: String, filters: Vec<String>, tafqeet_kind: String, value: String, filled: bool },
+    Text {
+        text: String,
+    },
+    Strong {
+        text: String,
+    },
+    Ref {
+        text: String,
+        raw: String,
+    },
+    Variable {
+        name: String,
+        raw: String,
+        filters: Vec<String>,
+        tafqeet_kind: String,
+        value: String,
+        filled: bool,
+    },
 }
 
 fn strong_at(body: &str, pos: usize) -> Option<(usize, String)> {
@@ -294,7 +346,9 @@ pub fn body_segments(body: &str, values: Option<&BTreeMap<String, String>>) -> V
     let mut pos = 0usize;
     let flush_text = |segments: &mut Vec<Segment>, body: &str, from: usize, to: usize| {
         if to > from {
-            segments.push(Segment::Text { text: body[from..to].to_string() });
+            segments.push(Segment::Text {
+                text: body[from..to].to_string(),
+            });
         }
     };
     while pos < body.len() {
@@ -309,21 +363,39 @@ pub fn body_segments(body: &str, values: Option<&BTreeMap<String, String>>) -> V
             flush_text(&mut segments, body, seg_start, pos);
             if let Some(tag) = inner.strip_prefix("وسم:") {
                 let _ = tag;
-                segments.push(Segment::Ref { text: inner.clone(), raw: inner });
+                segments.push(Segment::Ref {
+                    text: inner.clone(),
+                    raw: inner,
+                });
             } else {
                 let parts: Vec<String> = inner.split('|').map(|p| p.trim().to_string()).collect();
                 let name = parts[0].clone();
                 let filters: Vec<String> = parts[1..].to_vec();
                 let value = values.get(&name).cloned().unwrap_or_default();
-                let kind = if filters.is_empty() { String::new() } else { matn_tokens::tafqeet_kind_for_filter(&filters[0]).to_string() };
+                let kind = if filters.is_empty() {
+                    String::new()
+                } else {
+                    matn_tokens::tafqeet_kind_for_filter(&filters[0]).to_string()
+                };
                 let filled = !value.trim().is_empty();
-                segments.push(Segment::Variable { name, raw: inner, filters, tafqeet_kind: kind, value, filled });
+                segments.push(Segment::Variable {
+                    name,
+                    raw: inner,
+                    filters,
+                    tafqeet_kind: kind,
+                    value,
+                    filled,
+                });
             }
             pos = end;
             seg_start = pos;
             continue;
         }
-        let next = body[pos..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
+        let next = body[pos..]
+            .chars()
+            .next()
+            .map(|c| c.len_utf8())
+            .unwrap_or(1);
         pos += next;
     }
     flush_text(&mut segments, body, seg_start, body.len());
@@ -351,7 +423,11 @@ pub struct ClauseOut {
 }
 
 /// Clause list consumed by the DOCX engine; unfilled stays `[name]`.
-pub fn to_clauses(markdown: &str, values: &BTreeMap<String, String>, excluded_positions: &[usize]) -> Vec<ClauseOut> {
+pub fn to_clauses(
+    markdown: &str,
+    values: &BTreeMap<String, String>,
+    excluded_positions: &[usize],
+) -> Vec<ClauseOut> {
     let doc = parse(markdown, true);
     let mut out = Vec::new();
     for clause in &doc.clauses {
@@ -392,7 +468,10 @@ mod tests {
     const MD: &str = "# حضر\nحضر السيد [البائع] و السيد [المشتري]، بموجب [نوع العقد].\n# التصريح\nيصرح الطرفان أن الثمن [الثمن] دج، وقد قبض [البائع] الثمن.\n# إثباتا لما ذكر\n";
 
     fn vals(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
-        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
     }
 
     // Golden cases from ce/tests/test_authoring.py
@@ -411,9 +490,15 @@ mod tests {
     #[test]
     fn preamble_and_closing_warnings() {
         let doc = parse("نص قبل البند\n# حضر\nحضر [س]\n", false);
-        assert!(doc.warnings.iter().any(|w| w.starts_with("PREAMBLE_PRESENT")));
+        assert!(doc
+            .warnings
+            .iter()
+            .any(|w| w.starts_with("PREAMBLE_PRESENT")));
         let doc2 = parse(MD, false);
-        assert!(doc2.warnings.iter().any(|w| w.starts_with("CLOSING_PRESENT")));
+        assert!(doc2
+            .warnings
+            .iter()
+            .any(|w| w.starts_with("CLOSING_PRESENT")));
     }
 
     #[test]
@@ -425,7 +510,10 @@ mod tests {
         let md2 = "# أ\n[الاسم] و [آخر]\n";
         let out2 = to_clauses(md2, &vals(&[("الاسم", "أحمد")]), &[]);
         assert!(out2[0].body.contains("[آخر]"));
-        assert_eq!(unresolved_in(&out2[0].body, &vals(&[("الاسم", "أحمد")])), vec!["آخر"]);
+        assert_eq!(
+            unresolved_in(&out2[0].body, &vals(&[("الاسم", "أحمد")])),
+            vec!["آخر"]
+        );
     }
 
     #[test]
@@ -433,23 +521,45 @@ mod tests {
         // Golden: ce authoring.preview_markdown on this exact template.
         let md = "# حضر\nحضر [البائع]\n# الثمن\nقبض [البائع] الثمن [الثمن|amount_letters]";
         let out = preview_markdown(md, &vals(&[("البائع", "أحمد"), ("الثمن", "1,5")]));
-        assert_eq!(out, "# حضر\nحضر أحمد\n# الثمن\nقبض أحمد الثمن دينار جزائري واحد وخمسون سنتيم (1.5 دج)");
+        assert_eq!(
+            out,
+            "# حضر\nحضر أحمد\n# الثمن\nقبض أحمد الثمن دينار جزائري واحد وخمسون سنتيم (1.5 دج)"
+        );
     }
 
     #[test]
     fn golden_segments_and_guess_type() {
-        let segs = body_segments("نص **مهم** [الثمن|amount_letters] و [وسم:party1.اللقب]", None);
+        let segs = body_segments(
+            "نص **مهم** [الثمن|amount_letters] و [وسم:party1.اللقب]",
+            None,
+        );
         assert_eq!(segs.len(), 6);
-        assert_eq!(segs[1], Segment::Strong { text: "مهم".into() });
+        assert_eq!(
+            segs[1],
+            Segment::Strong {
+                text: "مهم".into()
+            }
+        );
         match &segs[3] {
-            Segment::Variable { name, tafqeet_kind, filled, .. } => {
+            Segment::Variable {
+                name,
+                tafqeet_kind,
+                filled,
+                ..
+            } => {
                 assert_eq!(name, "الثمن");
                 assert_eq!(tafqeet_kind, "amount");
                 assert!(!filled);
             }
             other => panic!("expected variable segment, got {other:?}"),
         }
-        assert_eq!(segs[5], Segment::Ref { text: "وسم:party1.اللقب".into(), raw: "وسم:party1.اللقب".into() });
+        assert_eq!(
+            segs[5],
+            Segment::Ref {
+                text: "وسم:party1.اللقب".into(),
+                raw: "وسم:party1.اللقب".into()
+            }
+        );
 
         assert_eq!(guess_type("تاريخ الإمضاء"), "date_letters");
         assert_eq!(guess_type("مساحة العقار"), "area");

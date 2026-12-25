@@ -37,7 +37,10 @@ pub mod repos;
 pub mod time;
 pub mod vault;
 
-pub use audit::{append as audit_append, entries as audit_entries, for_entity as audit_for_entity, verify_chain as audit_verify_chain, VaultState};
+pub use audit::{
+    append as audit_append, entries as audit_entries, for_entity as audit_for_entity,
+    verify_chain as audit_verify_chain, VaultState,
+};
 pub use error::{Result as StorageResult, StorageError};
 pub use migrate::{migrate, open_db, open_memory, quick_check};
 pub use time::utcnow;
@@ -49,12 +52,27 @@ pub const SCHEMA_VERSION: u32 = 8;
 pub const MIGRATIONS: [(&str, &str); 8] = [
     ("0001", include_str!("../migrations/0001_init.sql")),
     ("0002", include_str!("../migrations/0002_persons.sql")),
-    ("0003", include_str!("../migrations/0003_integrity_and_versions.sql")),
-    ("0004", include_str!("../migrations/0004_archive_seal_and_numbering_head.sql")),
+    (
+        "0003",
+        include_str!("../migrations/0003_integrity_and_versions.sql"),
+    ),
+    (
+        "0004",
+        include_str!("../migrations/0004_archive_seal_and_numbering_head.sql"),
+    ),
     ("0005", include_str!("../migrations/0005_followup.sql")),
-    ("0006", include_str!("../migrations/0006_deed_workflow_redesign.sql")),
-    ("0007", include_str!("../migrations/0007_working_copy_records.sql")),
-    ("0008", include_str!("../migrations/0008_office_template_pin.sql")),
+    (
+        "0006",
+        include_str!("../migrations/0006_deed_workflow_redesign.sql"),
+    ),
+    (
+        "0007",
+        include_str!("../migrations/0007_working_copy_records.sql"),
+    ),
+    (
+        "0008",
+        include_str!("../migrations/0008_office_template_pin.sql"),
+    ),
 ];
 
 /// Connection pragmas for the application handle (WAL + full sync).
@@ -73,10 +91,17 @@ mod tests {
         assert_eq!(MIGRATIONS.len(), SCHEMA_VERSION as usize);
         for (i, (prefix, sql)) in MIGRATIONS.iter().enumerate() {
             assert_eq!(prefix.parse::<u32>().unwrap(), i as u32 + 1);
-            assert!(!sql.trim().is_empty(), "migration {prefix} must not be empty");
+            assert!(
+                !sql.trim().is_empty(),
+                "migration {prefix} must not be empty"
+            );
         }
         // Spot-check the load-bearing invariants of the carried-over schema.
-        let all: String = MIGRATIONS.iter().map(|(_, s)| *s).collect::<Vec<_>>().join("\n");
+        let all: String = MIGRATIONS
+            .iter()
+            .map(|(_, s)| *s)
+            .collect::<Vec<_>>()
+            .join("\n");
         assert!(all.contains("CREATE TABLE IF NOT EXISTS audit_log") || all.contains("audit_log"));
         assert!(all.contains("numbering_head"));
     }
