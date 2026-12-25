@@ -108,7 +108,7 @@ fn main() -> ExitCode {
                 .and_then(|s| s.parse().ok())
                 .ok_or_else(|| "إجمالي صفحات غير صالح".to_string())?;
             matn_arabic::format_page_label(current, total).map_err(|e| e.0)
-        })()
+        })(),
         Some("tabs") => {
             let mut out = String::new();
             for tab in matn_workspace::matn_tabs() {
