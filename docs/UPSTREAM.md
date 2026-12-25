@@ -1,38 +1,62 @@
 # Upstream & licenses — WordCraft derivation
 
-## Pinned upstream (studied 2026-12-25)
+## Pinned upstream revisions
 
 | Item | Value |
 |---|---|
 | Project | WordCraft (`storytold/wordcraft`) |
-| Commit studied | `18b29644beb1ee88259e7230d983c4156ef72e71` |
-| Workspace version there | `0.22.0`, `edition = "2024"`, `rust-version = "1.95"` |
-| License there | MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, `ATTRIBUTION.md`) |
-| External library pin | `storytold/craft-libs` rev `c09cc994ba803972cbf7ae7f0c911035a6f43ce4` (single git rev for ~31 `craft-*` crates + the `craft` UI framework) |
+| Studied and vendored commit | `18b29644beb1ee88259e7230d983c4156ef72e71` |
+| WordCraft version | `0.22.0`, Edition 2024, Rust 1.95 |
+| WordCraft license | MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, `ATTRIBUTION.md`) |
+| Craft-libs pin | `storytold/craft-libs` rev `c09cc994ba803972cbf7ae7f0c911035a6f43ce4` |
 
-Full measurement and keep/reshape/drop verdicts: `EXTRACTION-STUDY-AR.md`.
+## Current vendoring status
 
-## Vendoring obligations (Phase 1 — not yet vendored in this repo)
+As of 2026-12-25, the branch `arena/8b8c58b7-matn-v2` contains:
 
-- Keep `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE` and copyright attribution
-  in the vendored tree and in any distributed binary's notices.
-- Remove ArtCraft **trademark brand assets** from the Matn distribution
-  (upstream `docs/brand/LICENSE-brand.txt` says the brand kit is *not*
-  open source and usable unmodified only): brand logos/marks under
-  `docs/brand/` must not ship in Matn. Code-drawn MIT/Apache-2.0 UI icons
-  are fine; WordCraft/ArtCraft product names in user-visible strings get
-  replaced by مَتْن branding.
-- Vendor `craft-libs` at the pinned rev (mirror or subtree) so builds are
-  reproducible without a moving git dependency; commit `Cargo.lock`.
-- Optional build-time data used upstream: `CRAFT_FONTS_DIR` (embedded
-  fonts, incl. an Arabic face) and `CRAFT_I18N_DIR` (proofing/i18n data).
-  Matn Phase 1 must decide its own shipped Arabic font bundle and record
-  its license (OFL fonts keep their license text).
+- `vendor/wordcraft`: the studied WordCraft tree.
+- `vendor/craft-libs`: the normal dependency closure and patch forks
+  prepared by `scripts/vendor-craft-libs.sh` (252 crates in the measured
+  closure; approximately 120 MiB stripped).
+- 41 Craft-libs Git dependency references rewritten to local path
+  dependencies in the WordCraft manifests.
 
-## Status in this repo (Phase 0)
+This does **not** yet constitute a fully offline or verified build.
+The `[patch.crates-io]` entries for the Storytold egui/winit forks still
+refer to pinned Git revisions. A build can therefore still need network
+access unless those repositories are also mirrored or vendored. The Matn
+branch did not contain `Cargo.lock` at this review, and neither the
+vendored WordCraft workspace nor the Matn workspace has a verified
+successful compile result yet.
 
-No WordCraft code is vendored yet. `crates/matn-*` are original Rust ports
-of the *behavior* of `younestech31/Matn` (Python), with its golden tests.
-That behavior — lifecycle rules, tafqeet wording, token syntax — is re-derived
-from observation of the original system's outputs and tests, which the
-original codebase itself flags as "inferred" wording (`letters.py` docstring).
+## License and branding obligations
+
+- Preserve upstream `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, and
+  copyright attribution in the source distribution and in notices shipped
+  with any binary that contains upstream code.
+- Do not ship ArtCraft trademark/brand-kit assets from upstream
+  `docs/brand/`. The upstream brand-kit license is distinct from the
+  code license. Replace user-visible WordCraft/ArtCraft product branding
+  with مَتْن branding where permitted.
+- Review licenses for every additional font, icon, codec, and build-time
+  data bundle included in Matn. In particular, Arabic fonts must be
+  selected deliberately and their license notices retained.
+
+## Build and integration implications
+
+- WordCraft uses Edition 2024 and Rust 1.95; use Rust 1.95 for initial
+  integration validation.
+- The root Matn workspace intentionally excludes `vendor/wordcraft`,
+  `vendor/craft-libs`, and the planned `apps/matn-desktop`. Passing
+  `cargo test --workspace` at the root will not by itself compile the
+  excluded WordCraft workspace.
+- Validate WordCraft separately with its own manifest before wiring the
+  selected document/editor crates into Matn. Do not add the entire old
+  WordCraft UI surface to the product by default.
+- Keep the Matn ribbon and editing workflow specific to notarial work.
+  Reuse document model, layout, text shaping, DOCX and rendering
+  capabilities selectively; do not expose unrelated WordCraft features.
+
+Full measurement and keep/reshape/drop decisions are documented in
+`EXTRACTION-STUDY-AR.md`. Current implementation gaps and acceptance
+gates are in `PHASE-2-READINESS-AR.md`.
