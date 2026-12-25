@@ -98,17 +98,17 @@ fn main() -> ExitCode {
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let result: Result<String, String> = match argv.first().map(|s| s.as_str()) {
         Some("tafqeet") => tafqeet(&argv[1..]),
-        Some("page") => {
+        Some("page") => (|| -> Result<String, String> {
             let current: i64 = argv
                 .get(1)
                 .and_then(|s| s.parse().ok())
-                .ok_or("رقم صفحة حالية غير صالح")?;
+                .ok_or_else(|| "رقم صفحة حالية غير صالح".to_string())?;
             let total: i64 = argv
                 .get(2)
                 .and_then(|s| s.parse().ok())
-                .ok_or("إجمالي صفحات غير صالح")?;
+                .ok_or_else(|| "إجمالي صفحات غير صالح".to_string())?;
             matn_arabic::format_page_label(current, total).map_err(|e| e.0)
-        }
+        })()
         Some("tabs") => {
             let mut out = String::new();
             for tab in matn_workspace::matn_tabs() {
