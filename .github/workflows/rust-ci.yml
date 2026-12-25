@@ -31,7 +31,8 @@ jobs:
         uses: dtolnay/rust-toolchain@1.95.0
         with:
           components: rustfmt
-      - name: Apply rustfmt
+      - name: Apply rustfmt on the review branch
+        if: github.ref == 'refs/heads/arena/8b8c58b7-matn-v2'
         run: cargo fmt --all
       - name: Commit formatting changes on the review branch
         if: github.ref == 'refs/heads/arena/8b8c58b7-matn-v2'
@@ -45,15 +46,29 @@ jobs:
           git add -A -- '*.rs'
           git commit -m "style: format Rust workspace [skip ci]"
           git push origin "HEAD:${GITHUB_REF_NAME}"
-      - name: Verify formatting
+      - name: Check formatting outside the review branch
+        if: github.ref != 'refs/heads/arena/8b8c58b7-matn-v2'
+        run: cargo fmt --all -- --check
+      - name: Verify formatting after applying rustfmt
+        if: github.ref == 'refs/heads/arena/8b8c58b7-matn-v2'
         run: cargo fmt --all -- --check
 
   test:
     name: Workspace compile and tests
     runs-on: ubuntu-latest
+    needs: [format, vendor-craft-libs]
+    if: >-
+      always() &&
+      needs.format.result == 'success' &&
+      (needs.vendor-craft-libs.result == 'success' || needs.vendor-craft-libs.result == 'skipped')
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Refresh the reviewed branch after CI formatting and vendoring
+        if: github.ref == 'refs/heads/arena/8b8c58b7-matn-v2'
+        run: |
+          git fetch origin "${GITHUB_REF_NAME}"
+          git reset --hard "origin/${GITHUB_REF_NAME}"
       - name: Install Rust 1.95
         uses: dtolnay/rust-toolchain@1.95.0
       - name: Cache Cargo
@@ -68,12 +83,53 @@ jobs:
           path: Cargo.lock
           if-no-files-found: warn
 
+  vendor-craft-libs:
+    name: Complete the pinned Craft-libs closure
+    runs-on: ubuntu-latest
+    needs: format
+    if: github.ref == 'refs/heads/arena/8b8c58b7-matn-v2'
+    permissions:
+      contents: write
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refresh the reviewed branch after CI formatting
+        run: |
+          git fetch origin "${GITHUB_REF_NAME}"
+          git reset --hard "origin/${GITHUB_REF_NAME}"
+      - name: Install Python for the pinned vendor script
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Regenerate the exact Craft-libs dependency closure
+        run: bash scripts/vendor-craft-libs.sh
+      - name: Commit any missing pinned vendor crates
+        run: |
+          if git diff --quiet; then
+            echo "Craft-libs vendor tree is complete."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vendor/craft-libs vendor/wordcraft/Cargo.toml
+          git commit -m "build(vendor): complete pinned Craft-libs closure [skip ci]"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+
   document-core:
     name: Vendored WordCraft document core
     runs-on: ubuntu-latest
+    needs: vendor-craft-libs
+    if: >-
+      always() &&
+      (needs.vendor-craft-libs.result == 'success' || needs.vendor-craft-libs.result == 'skipped')
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - name: Refresh the reviewed branch after vendoring
+        if: github.ref == 'refs/heads/arena/8b8c58b7-matn-v2'
+        run: |
+          git fetch origin "${GITHUB_REF_NAME}"
+          git reset --hard "origin/${GITHUB_REF_NAME}"
       - name: Install Rust 1.95
         uses: dtolnay/rust-toolchain@1.95.0
       - name: Cache WordCraft Cargo dependencies
