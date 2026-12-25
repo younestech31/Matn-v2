@@ -286,7 +286,7 @@ pub fn build_context(conn: &Connection, depot_id: i64, mode: &str) -> Result<Mer
         ("declared_value", money.clone()),
         ("act_value_letters", words.clone()),
         ("prix_vente", words.clone()),
-        ("khoms_value", khoms_words),
+        ("khoms_value", khoms_words.clone()),
         ("valeur_khoms", khoms_words),
         ("total", money.clone()),
         ("total_chiffre", money.clone()),
