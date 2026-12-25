@@ -498,14 +498,14 @@ mod tests {
         let mut tampered = row("acte", ACTE_BYTES);
         tampered.bytes = Some(1);
         assert_eq!(
-            file_problem("acte", Some(&tampered), ACTE_BYTES),
+            file_problem("acte", Some(&tampered), Some(ACTE_BYTES)),
             "size-mismatch"
         );
 
         let mut altered = row("acte", ACTE_BYTES);
         altered.sha256 = "0".repeat(64);
         assert_eq!(
-            file_problem("acte", Some(&altered), ACTE_BYTES),
+            file_problem("acte", Some(&altered), Some(ACTE_BYTES)),
             "hash-mismatch"
         );
 
@@ -513,11 +513,11 @@ mod tests {
         let mut undocumented = row("acte", ACTE_BYTES);
         undocumented.original_sha256 = "f".repeat(64);
         assert_eq!(
-            file_problem("acte", Some(&undocumented), ACTE_BYTES),
+            file_problem("acte", Some(&undocumented), Some(ACTE_BYTES)),
             "undocumented-change"
         );
         undocumented.transformations = vec!["renamed styles".into()];
-        assert_eq!(file_problem("acte", Some(&undocumented), ACTE_BYTES), "");
+        assert_eq!(file_problem("acte", Some(&undocumented), Some(ACTE_BYTES)), "");
 
         assert_eq!(
             verified_original("reference", None, None),

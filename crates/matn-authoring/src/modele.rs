@@ -230,7 +230,7 @@ mod tests {
             golden_row(),
             ModeleRow {
                 id: 9,
-                label: "إيجار محل",
+                label: "إيجار محل".to_string(),
                 type_acte_id: Some(4),
                 ..golden_row()
             },
