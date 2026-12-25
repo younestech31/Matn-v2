@@ -7,5 +7,7 @@ license.workspace = true
 description = "SQLite storage layer: schema migrations, repositories, vault (rusqlite bundled)"
 
 [dependencies]
+aes-gcm = "0.10"
 matn-domain = { workspace = true }
+rand = "0.8"
 rusqlite = { version = "0.32", features = ["bundled"] }

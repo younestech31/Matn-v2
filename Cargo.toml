@@ -18,7 +18,10 @@ description = "مَتْن — منظومة تحرير العقود والتوث�
 matn-arabic = { path = "crates/matn-arabic" }
 matn-authoring = { path = "crates/matn-authoring" }
 matn-domain = { path = "crates/matn-domain" }
+matn-services = { path = "crates/matn-services" }
+matn-storage = { path = "crates/matn-storage" }
 matn-tokens = { path = "crates/matn-tokens" }
+matn-validation = { path = "crates/matn-validation" }
 matn-workspace = { path = "crates/matn-workspace" }
 
 [profile.release]

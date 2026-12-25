@@ -1,0 +1,13 @@
+[package]
+name = "matn-services"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "مَتْن — خدمات التنسيق فوق المستودعات (ترقيم/فهرسة، اعتماد، تصدير…)"
+
+[dependencies]
+matn-domain = { workspace = true }
+matn-storage = { workspace = true }
+matn-validation = { workspace = true }
+rusqlite = { version = "0.32", features = ["bundled"] }

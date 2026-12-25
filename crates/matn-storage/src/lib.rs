@@ -19,13 +19,16 @@
 //! files, working copies, office/settings), the encryption-at-rest
 //! classification inventory (`classify`, ported from `crypto.py`),
 //! and a minimal JSON value for settings blobs (`json`).
-//! Classified columns / vault files stay AES-256-GCM encrypted at
-//! rest (reference ADR-011/016); the cipher itself lands with the
-//! Rust toolchain step (`aes-gcm` crate). See
-//! `docs/STORAGE-DESIGN-AR.md`.
+//! Encryption at rest is implemented in `crypto` (AES-256-GCM,
+//! byte-compatible `CE1` blobs, PBKDF2 keyring, `CEB1` backup
+//! containers; reference ADR-011/016). Repository rows still carry
+//! plain values at this layer — sealing hooks (`crypto::seal_cell` /
+//! `open_cell`) are applied by the service layer above the repos.
+//! See `docs/STORAGE-DESIGN-AR.md`.
 
 pub mod audit;
 pub mod classify;
+pub mod crypto;
 pub mod error;
 pub mod json;
 pub mod migrate;

@@ -136,6 +136,21 @@ pub fn set_state(conn: &Connection, acte_id: i64, state: &str) -> Result<()> {
     Ok(())
 }
 
+/// Persist chain-sealing fields after `crate::numbering::seal_acte`.
+pub fn set_chain(conn: &Connection, acte_id: i64, prev: &str, hash: &str, seq: i64) -> Result<()> {
+    conn.execute(
+        "UPDATE acte SET chain_prev = ?1, chain_hash = ?2, chain_seq = ?3 WHERE id = ?4",
+        params![prev, hash, seq, acte_id],
+    )?;
+    Ok(())
+}
+
+pub fn all(conn: &Connection) -> Result<Vec<ActeRow>> {
+    let mut stmt = conn.prepare(&format!("SELECT {ACTE_COLS} FROM acte ORDER BY id"))?;
+    let rows = stmt.query_map([], acte_from)?.collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
 // ---------------------------------------------------------------------------
 // Delivery / archive / integration satellites
 // ---------------------------------------------------------------------------
