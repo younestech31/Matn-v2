@@ -9,7 +9,7 @@
 //! contract type, never a template key; templates here are the
 //! administrative/notarial output documents.
 
-use super::{doc_type_by_key, DOC_TYPES, GROUP_MAIN, GROUP_OTHERS};
+use super::{doc_type_by_key, DOC_TYPES, GROUP_ADDITIONAL, GROUP_MAIN, GROUP_OTHERS};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DocumentRecipe {
