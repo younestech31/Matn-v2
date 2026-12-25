@@ -53,8 +53,7 @@ pub use draft::{
 };
 
 pub use backup::{
-    backup, restore_backup, system_info, BackupCrypto, BackupOutcome, RestoreOutcome, SystemInfo,
-    COUNTED_TABLES,
+    backup, restore_backup, system_info, BackupOutcome, RestoreOutcome, SystemInfo, COUNTED_TABLES,
 };
 
 pub use security::{
