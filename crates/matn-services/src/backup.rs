@@ -22,7 +22,11 @@
 
 use crate::docx_engine::{crc32, zip_entry_data, zip_read_entries, ZipEntry};
 use matn_storage::audit::{append as audit_append, VaultState};
-use matn_storage::crypto::{is_sealed, pack_backup_container, unpack_backup_container, MAGIC_BACKUP};
+use matn_storage::crypto::{
+    b64_decode, is_sealed, pack_backup_container, unpack_backup_container, Keyring,
+    KDF_ITERATIONS_DEFAULT, SETTINGS_ENABLED, SETTINGS_KDF, SETTINGS_SALT, SETTINGS_WRAPPED,
+    MAGIC_BACKUP,
+};
 use matn_storage::error::{Result, StorageError};
 use matn_storage::json::{stringify_pretty, JsonValue};
 use matn_storage::repos::misc;
@@ -134,12 +138,48 @@ fn zip_store(entries: &[(String, Vec<u8>)]) -> Vec<u8> {
     crate::docx_engine::zip_write_entries(&zip_entries, &payloads)
 }
 
-/// Encryption material supplied by the caller for `.ceb` backups. The service does not yet obtain it directly from the persistent keyring.
-pub struct BackupCrypto<'a> {
-    pub dek: &'a [u8],
-    pub salt: &'a [u8],
-    pub wrapped_dek: &'a [u8],
-    pub iterations: u32,
+/// Owned material read from the configured and unlocked keyring for one backup.
+struct BackupMaterial {
+    dek: Vec<u8>,
+    salt: Vec<u8>,
+    wrapped_dek: Vec<u8>,
+    iterations: u32,
+}
+
+fn backup_material(conn: &Connection, keyring: &Keyring) -> Result<Option<BackupMaterial>> {
+    let enabled = misc::setting_get(conn, SETTINGS_ENABLED, None)?.as_deref() == Some("1");
+    if !enabled {
+        return Ok(None);
+    }
+    if !keyring.configured(conn)? {
+        return Err(msg("إعداد التشفير غير مكتمل؛ رُفض إنشاء نسخة احتياطية لحماية البيانات"));
+    }
+
+    // A configured keyring must be unlocked in this process. Do not accept
+    // a DEK or wrapping metadata supplied independently by the caller.
+    let dek = keyring.require_unlocked()?;
+    if dek.len() != matn_storage::crypto::KEY_LEN {
+        return Err(msg("مفتاح الخزنة غير صالح؛ رُفض إنشاء النسخة الاحتياطية"));
+    }
+
+    let salt_b64 = misc::setting_get(conn, SETTINGS_SALT, None)?
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| msg("ملح التشفير مفقود؛ رُفض إنشاء النسخة الاحتياطية"))?;
+    let wrapped_b64 = misc::setting_get(conn, SETTINGS_WRAPPED, None)?
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| msg("مفتاح الخزنة المغلف مفقود؛ رُفض إنشاء النسخة الاحتياطية"))?;
+    let salt = b64_decode(&salt_b64)?;
+    let wrapped_dek = b64_decode(&wrapped_b64)?;
+    if salt.len() != 16 || !is_sealed(&wrapped_dek) {
+        return Err(msg("إعدادات تشفير الخزنة تالفة؛ رُفض إنشاء النسخة الاحتياطية"));
+    }
+
+    let iterations = misc::setting_get(conn, SETTINGS_KDF, None)?
+        .and_then(|raw| raw.split_once('$').and_then(|(_, tail)| tail.parse::<u32>().ok()))
+        .filter(|value| *value >= 1000)
+        .unwrap_or(KDF_ITERATIONS_DEFAULT);
+
+    Ok(Some(BackupMaterial { dek, salt, wrapped_dek, iterations }))
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -158,23 +198,14 @@ pub struct BackupOutcome {
 /// `.ceb` when encryption material is supplied.
 pub fn backup(
     conn: &Connection,
+    keyring: &Keyring,
     vault: &Vault,
     data_dir: &Path,
     dest: &Path,
     dest_is_zip: bool,
-    crypto: Option<&BackupCrypto<'_>>,
     actor: &str,
 ) -> Result<BackupOutcome> {
-    // A configured keyring means database fields may contain protected
-    // personal data. Never emit an unencrypted archive just because a
-    // caller omitted the optional BackupCrypto argument.
-    if misc::setting_get(conn, matn_storage::crypto::SETTINGS_ENABLED, None)?.as_deref() == Some("1")
-        && crypto.is_none()
-    {
-        return Err(msg(
-            "التشفير مفعّل في قاعدة البيانات: لا يمكن إنشاء نسخة احتياطية غير مشفّرة. افتح الخزنة ومرّر مادة التشفير لإنشاء نسخة .ceb.",
-        ));
-    }
+    let crypto = backup_material(conn, keyring)?;
     if crypto.is_some() && dest_is_zip {
         return Err(msg(
             "التشفير مفعّل: لا تُنشأ نسخة ZIP غير مشفّرة؛ استخدم حاوية النسخ الاحتياطي المشفّرة (.ceb).",
@@ -240,13 +271,20 @@ pub fn backup(
     let inner = zip_store(&entries);
     let files_count = manifest.len() as i64;
 
-    let (out_bytes, encrypted, warning) = if let Some(c) = crypto {
+    let (out_bytes, encrypted, warning) = if let Some(c) = crypto.as_ref() {
         let meta = JsonValue::Object(vec![
             ("files".to_string(), JsonValue::Number(files_count as f64)),
             ("created_at".to_string(), JsonValue::String(matn_storage::utcnow())),
             ("scheme_db".to_string(), JsonValue::String("field-level".to_string())),
         ]);
-        let container = pack_backup_container(c.dek, c.salt, c.wrapped_dek, c.iterations, &inner, &meta)?;
+        let container = pack_backup_container(
+            &c.dek,
+            &c.salt,
+            &c.wrapped_dek,
+            c.iterations,
+            &inner,
+            &meta,
+        )?;
         (container, true, None)
     } else {
         (inner, false, Some("نسخة غير مشفّرة: التشفير غير مفعّل أصلًا في هذه القاعدة".to_string()))
@@ -686,7 +724,6 @@ pub fn system_info(conn: &Connection, vault: &Vault, data_dir: &Path) -> Result<
 mod tests {
     use super::*;
     use matn_storage::open_memory;
-    use matn_storage::repos::depots;
     use std::path::PathBuf;
 
     fn setup(tag: &str) -> (Connection, Vault, PathBuf) {
@@ -700,31 +737,35 @@ mod tests {
     }
 
     fn seed_depot(conn: &Connection) -> i64 {
-        conn.execute("INSERT INTO type_acte(id, label_ar) VALUES(1, 'بيع عقار')", []).unwrap();
-        depots::create(conn, &depots::DepotRow {
-            id: 0,
-            ref_no: 1,
-            year: 2026,
-            received_at: "2026-03-01".to_string(),
-            party1: "أحمد".to_string(),
-            party2: "محمد".to_string(),
-            phone1: String::new(),
-            phone2: String::new(),
-            type_acte_id: 1,
-            declared_value: 1000.0,
-            priority: 0,
-            assigned_to: String::new(),
-            note: String::new(),
-            complete: 0,
-            signature_at: String::new(),
-            state: "DEPOSIT".to_string(),
-            created_at: "2026-03-01T00:00:00Z".to_string(),
-            is_approved: 0,
-            approved_at: String::new(),
-            is_indexed: 0,
-            indexed_at: String::new(),
-            signing_date_rule: String::new(),
-        })
+        conn.execute("INSERT INTO type_acte(id, label_ar) VALUES(1, 'بيع عقار')", [])
+            .unwrap();
+        depots::create(
+            conn,
+            &depots::DepotRow {
+                id: 0,
+                ref_no: 1,
+                year: 2026,
+                received_at: "2026-03-01".to_string(),
+                party1: "أحمد".to_string(),
+                party2: "محمد".to_string(),
+                phone1: String::new(),
+                phone2: String::new(),
+                type_acte_id: 1,
+                declared_value: 1000.0,
+                priority: 0,
+                assigned_to: String::new(),
+                note: String::new(),
+                complete: 0,
+                signature_at: String::new(),
+                state: "DEPOSIT".to_string(),
+                created_at: "2026-03-01T00:00:00Z".to_string(),
+                is_approved: 0,
+                approved_at: String::new(),
+                is_indexed: 0,
+                indexed_at: String::new(),
+                signing_date_rule: String::new(),
+            },
+        )
         .unwrap()
     }
 
@@ -735,28 +776,27 @@ mod tests {
         seed_depot(&conn);
         vault.put("docx/ab/cdef.docx", b"doc-bytes", None).unwrap();
 
+        let keyring = Keyring::new();
         let dest = base.join("out").join("backup.zip");
-        let out = backup(&conn, &vault, &data_dir, &dest, false, None, "local").unwrap();
+        let out = backup(&conn, &keyring, &vault, &data_dir, &dest, false, "local").unwrap();
         assert!(!out.encrypted);
         assert!(out.warning.is_some());
-        assert!(out.counts.iter().any(|(t, c)| t == "depot" && *c == 1));
+        assert!(out.counts.iter().any(|(table, count)| table == "depot" && *count == 1));
         assert!(dest.is_file());
 
         let target = base.join("restored");
         let restored = restore_backup(&dest, &target, None).unwrap();
         assert_eq!(restored.files, out.files);
-        assert!(restored.counts.iter().any(|(t, c)| t == "depot" && *c == 1));
+        assert!(restored.counts.iter().any(|(table, count)| table == "depot" && *count == 1));
         assert_eq!(restored.schema_version, "8");
         assert!(target.join("engine.db").is_file());
         assert!(target.join("vault").join("docx").join("ab").join("cdef.docx").is_file());
 
-        // Non-empty target is refused.
         assert!(restore_backup(&dest, &target, None).is_err());
 
-        // Tampered archive is refused (stored bytes flipped → CRC/hash).
         let mut bytes = std::fs::read(&dest).unwrap();
-        let mid = bytes.len() / 2;
-        bytes[mid] ^= 0xFF;
+        let middle = bytes.len() / 2;
+        bytes[middle] ^= 0xFF;
         let tampered = base.join("tampered.zip");
         std::fs::write(&tampered, &bytes).unwrap();
         assert!(restore_backup(&tampered, &base.join("r2"), None).is_err());
@@ -768,66 +808,58 @@ mod tests {
     }
 
     #[test]
-    fn encrypted_container_roundtrip_and_zip_refusal() {
+    fn encrypted_backup_uses_the_configured_keyring() {
         let (conn, vault, base) = setup("ceb");
         let data_dir = base.join("data");
         seed_depot(&conn);
+        vault.put("docx/ab/cdef.docx", b"doc-bytes", None).unwrap();
 
-        // Plain inner first (also proves the zip path), then seal it.
-        let plain_dest = base.join("plain.zip");
-        backup(&conn, &vault, &data_dir, &plain_dest, false, None, "local").unwrap();
-        let inner = std::fs::read(&plain_dest).unwrap();
-        let dek = [9u8; 32];
-        let meta = JsonValue::Object(vec![(
-            "files".to_string(),
-            JsonValue::Number(1.0),
-        )]);
-        let container =
-            matn_storage::crypto::pack_backup_v2_with_passphrase(&dek, "correct horse", 1000, &inner, &meta)
-                .unwrap();
-        let ceb = base.join("backup.ceb");
-        std::fs::write(&ceb, &container).unwrap();
+        let mut keyring = Keyring::new();
+        keyring
+            .setup_with_iterations(&conn, "correct horse", 1000)
+            .unwrap();
 
-        // No passphrase / wrong passphrase refused; right one restores.
-        assert!(restore_backup(&ceb, &base.join("r-none"), None).is_err());
-        assert!(restore_backup(&ceb, &base.join("r-wrong"), Some("wrong")).is_err());
-        let restored = restore_backup(&ceb, &base.join("r-ok"), Some("correct horse")).unwrap();
-        assert_eq!(restored.header.get("format"), Some(&JsonValue::String("ce-backup-2".to_string())));
-        assert_eq!(restored.header.get("wrapped_dek"), None);
-
-        // Encryption configured + zip destination → refused outright.
-        let crypto = BackupCrypto { dek: &dek, salt: &[1u8; 16], wrapped_dek: &[2u8; 32], iterations: 1000 };
-        let err = backup(&conn, &vault, &data_dir, &base.join("x.zip"), true, Some(&crypto), "local")
+        let zip_dest = base.join("out").join("backup.zip");
+        let zip_error = backup(&conn, &keyring, &vault, &data_dir, &zip_dest, true, "local")
             .unwrap_err()
             .to_string();
-        assert!(err.contains("لا تُنشأ نسخة ZIP غير مشفّرة"), "unexpected: {err}");
+        assert!(zip_error.contains("لا تُنشأ نسخة ZIP غير مشفّرة"));
+        assert!(!zip_dest.exists());
 
-        // Encrypted backup write path succeeds.
-        let out = backup(&conn, &vault, &data_dir, &base.join("y.ceb"), false, Some(&crypto), "local").unwrap();
+        let dest = base.join("backup.ceb");
+        let out = backup(&conn, &keyring, &vault, &data_dir, &dest, false, "local").unwrap();
         assert!(out.encrypted);
         assert!(out.warning.is_none());
+        assert!(dest.is_file());
+
+        assert!(restore_backup(&dest, &base.join("r-none"), None).is_err());
+        assert!(restore_backup(&dest, &base.join("r-wrong"), Some("wrong")).is_err());
+        let restored = restore_backup(&dest, &base.join("r-ok"), Some("correct horse")).unwrap();
+        assert_eq!(restored.header.get("format"), Some(&JsonValue::String("ce-backup-2".to_string())));
+        assert_eq!(restored.header.get("wrapped_dek"), None);
+        assert_eq!(restored.schema_version, "8");
+        assert!(base.join("r-ok").join("engine.db").is_file());
+
         let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
-    fn configured_keyring_refuses_plain_backup_when_crypto_is_omitted() {
-        let (conn, vault, base) = setup("configured-no-plain");
-        let mut keyring = matn_storage::crypto::Keyring::new();
-        keyring
+    fn configured_but_locked_keyring_refuses_backup() {
+        let (conn, vault, base) = setup("configured-locked");
+        let mut configured = Keyring::new();
+        configured
             .setup_with_iterations(&conn, "عبارة مرور الاختبار", 1000)
             .unwrap();
-        assert!(keyring.configured(&conn).unwrap());
-        drop(keyring);
+        configured.lock();
 
         let data_dir = base.join("data");
         let dest = base.join("out").join("plain.zip");
-        let err = backup(&conn, &vault, &data_dir, &dest, false, None, "local")
+        let error = backup(&conn, &configured, &vault, &data_dir, &dest, false, "local")
             .unwrap_err()
             .to_string();
 
-        assert!(err.contains("التشفير مفعّل"), "unexpected: {err}");
-        assert!(!dest.exists(), "a plaintext backup must not be written");
+        assert!(error.contains("الخزنة مقفلة"), "unexpected: {error}");
+        assert!(!dest.exists(), "a backup must not be written while the keyring is locked");
         let _ = std::fs::remove_dir_all(&base);
     }
-
 }
