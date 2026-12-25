@@ -13,15 +13,17 @@
 #   4. rewrites the craft-libs git dependencies in
 #      vendor/wordcraft/Cargo.toml to path dependencies.
 #
-# Measured at the pinned rev (2026-12-25): 252 crates, 124.7 MiB raw,
-# 96.9 MiB stripped (excluding the vendor/ forks).
+# Measured at the pinned rev (run 2026-12-25): 252-crate closure ->
+# 251 dirs / 115 MiB stripped crates + 8 patch forks (5.5 MiB) =
+# ~120 MiB, 7,379 files under vendor/craft-libs/.
 #
 # NOT handled here: the [patch.crates-io] egui/winit forks point at a
 # second repository (storytold/egui). A fully offline build also needs
 # that clone vendored the same way; until then those patch entries stay
 # git dependencies (Cargo still fetches them by pinned rev).
 #
-# Run deliberately, in a Rust-capable environment:
+# Run when vendoring is wanted (no toolchain needed to copy; verify
+# the result with cargo in a Rust-capable environment):
 #     bash scripts/vendor-craft-libs.sh
 # Requires: git, python3 (>=3.11, tomllib).
 set -euo pipefail
@@ -39,7 +41,9 @@ git clone --quiet https://github.com/storytold/craft-libs "$TMP/craft-libs"
 git -C "$TMP/craft-libs" checkout --quiet "$REV"
 
 echo ">> computing normal-dependency closure + patch forks"
-CLOSURE="$TMP/closure.txt" PATCHDIRS="$TMP/patchdirs.txt" python3 - "$TMP/craft-libs" "$WC" <<'PY'
+CLOSURE="$TMP/closure.txt"
+PATCHDIRS="$TMP/patchdirs.txt"
+CLOSURE="$CLOSURE" PATCHDIRS="$PATCHDIRS" python3 - "$TMP/craft-libs" "$WC" <<'PY'
 import os, pathlib, sys
 try:
     import tomllib
