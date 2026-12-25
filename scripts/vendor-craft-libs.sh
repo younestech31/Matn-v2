@@ -84,7 +84,7 @@ for key, value in (wc_manifest.get("workspace", {}).get("dependencies") or {}).i
     # Resolve every explicit ../craft-libs path from the filesystem too.
     # The path is relative to the WordCraft workspace root, not this script.
     if local_path.startswith("../craft-libs/"):
-        relative_source = pathlib.Path(local_path).parts[1:]
+        relative_source = pathlib.Path(local_path).parts[2:]
         source_manifest = cl_root.joinpath(*relative_source, "Cargo.toml")
         if source_manifest.is_file():
             resolved_package = tomllib.loads(source_manifest.read_text()).get("package", {}).get("name")
