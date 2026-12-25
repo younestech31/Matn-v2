@@ -393,7 +393,8 @@ mod tests {
 
     #[test]
     fn familiar_editing_and_approval_present() {
-        let all: Vec<&CommandDef> = matn_tabs()
+        let tabs = matn_tabs();
+        let all: Vec<&CommandDef> = tabs
             .iter()
             .flat_map(|t| t.groups.iter().flat_map(|g| g.commands.iter()))
             .collect();
