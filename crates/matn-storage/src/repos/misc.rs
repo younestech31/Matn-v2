@@ -620,6 +620,55 @@ pub fn clauses_for_modele(conn: &Connection, modele_id: i64) -> Result<Vec<Claus
 
 
 // ---------------------------------------------------------------------------
+// App users (multi-user mode is disabled in the shipped single-user
+// build; the table + repo exist for the security service surface)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UserRow {
+    pub id: i64,
+    pub username: String,
+    pub display_name: String,
+    pub password_hash: String,
+    pub role: String,
+    pub enabled: i64,
+    pub created_at: String,
+}
+
+const USER_COLS: &str = "id, username, display_name, password_hash, role, enabled, created_at";
+
+fn user_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<UserRow> {
+    Ok(UserRow {
+        id: row.get("id")?,
+        username: txt(row, "username")?,
+        display_name: txt(row, "display_name")?,
+        password_hash: txt(row, "password_hash")?,
+        role: txt(row, "role")?,
+        enabled: num(row, "enabled")?,
+        created_at: txt(row, "created_at")?,
+    })
+}
+
+pub fn user_create(conn: &Connection, u: &UserRow) -> Result<i64> {
+    conn.execute(
+        "INSERT INTO app_user(username, display_name, password_hash, role, enabled, created_at) \
+         VALUES(?1, ?2, ?3, ?4, ?5, ?6)",
+        params![u.username, u.display_name, u.password_hash, u.role, u.enabled, u.created_at],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+pub fn user_by_username(conn: &Connection, username: &str) -> Result<Option<UserRow>> {
+    Ok(conn
+        .query_row(
+            &format!("SELECT {USER_COLS} FROM app_user WHERE username = ?1"),
+            params![username],
+            user_from,
+        )
+        .optional()?)
+}
+
+// ---------------------------------------------------------------------------
 // Post-act records: integrations, deliveries, archive items/seals
 // ---------------------------------------------------------------------------
 

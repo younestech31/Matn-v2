@@ -10,6 +10,7 @@
 
 pub mod approval;
 pub mod backup;
+pub mod security;
 pub mod depot;
 pub mod docx_engine;
 pub mod docx_pagination;
@@ -55,6 +56,16 @@ pub use backup::{
     backup, restore_backup, system_info, BackupCrypto, BackupOutcome, RestoreOutcome, SystemInfo,
     COUNTED_TABLES,
 };
+
+pub use security::{
+    activate_license, activation_request, audit_trail, can, create_user, deactivate_license,
+    enable_users, encrypt_existing_pii, encryption_status, export_audit, hash_password,
+    health_check, idle_lock_minutes, identity_status, license_status, lock_encryption, locked,
+    login, logout, pii_inventory, require_active_license, require_permission, rotate_passphrase,
+    save_office_identity, set_idle_lock_minutes, setup_encryption, unlock_encryption, users_enabled,
+    verify_audit, verify_password, FROZEN_BUILD, LICENSING_ENFORCEMENT_PAUSED, PiiInventory,
+};
+
 pub use approval::{
     advance, approve, build_rel_path, compute_draft_fingerprint, evaluate, lifecycle_context, next_step,
     working_copy_status, working_filename, ApproveOutcome,

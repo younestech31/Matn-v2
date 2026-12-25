@@ -86,6 +86,12 @@ pub fn pbkdf2_hmac_sha256(password: &[u8], salt: &[u8], iterations: u32, out_len
     out
 }
 
+/// PBKDF2-HMAC-SHA256 derivation (32-byte output) — shared by the
+/// keyring and password hashing so both stretch identically.
+pub fn derive_key(passphrase: &str, salt: &[u8], iterations: u32) -> Vec<u8> {
+    derive(passphrase, salt, iterations)
+}
+
 fn derive(passphrase: &str, salt: &[u8], iterations: u32) -> Vec<u8> {
     pbkdf2_hmac_sha256(passphrase.as_bytes(), salt, iterations, KEY_LEN)
 }
@@ -109,6 +115,13 @@ fn xor_stream(key: &[u8], nonce: &[u8], data: &[u8]) -> Vec<u8> {
         counter += 1;
     }
     out
+}
+
+/// Random bytes from the OS RNG (password salts, one-off secrets).
+pub fn random_bytes(n: usize) -> Vec<u8> {
+    let mut buf = vec![0u8; n];
+    fill_random(&mut buf);
+    buf
 }
 
 fn fill_random(buf: &mut [u8]) {
