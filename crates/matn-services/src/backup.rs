@@ -1,11 +1,14 @@
 //! Consistent snapshot backup, encrypted `.ceb` restore, and office
 //! system telemetry — port of `backup_service.py` (REQ-OPS-01).
 //!
-//! Deviations forced by the pending security service / toolchain:
-//! * Keyring: callers pass the unwrapped DEK + KDF material when
-//!   encryption is configured (`BackupCrypto`); the settings-driven
-//!   keyring arrives with the security port. The refuse-plaintext-zip
-//!   rule still applies whenever crypto material is supplied.
+//! Current integration boundary:
+//! * The security service and persistent keyring now exist, but this
+//!   backup API still receives `BackupCrypto` from its caller rather
+//!   than obtaining it from the settings-driven keyring itself. The
+//!   caller must supply the unwrapped DEK and KDF metadata. Integrating
+//!   the keyring directly is an outstanding security-closure task.
+//! * The refuse-plaintext-zip rule applies whenever crypto material is
+//!   supplied; callers must not silently omit it for a protected vault.
 //! * Snapshot: `VACUUM INTO` (consistent file copy) instead of the
 //!   SQLite Online Backup API — rusqlite's `backup` feature is not
 //!   enabled; the content guarantee (single consistent point-in-time
@@ -131,7 +134,7 @@ fn zip_store(entries: &[(String, Vec<u8>)]) -> Vec<u8> {
     crate::docx_engine::zip_write_entries(&zip_entries, &payloads)
 }
 
-/// Encryption material for `.ceb` backups (keyring pending — see docs).
+/// Encryption material supplied by the caller for `.ceb` backups. The service does not yet obtain it directly from the persistent keyring.
 pub struct BackupCrypto<'a> {
     pub dek: &'a [u8],
     pub salt: &'a [u8],
@@ -646,8 +649,8 @@ pub struct SystemInfo {
     pub vault_files: usize,
     pub vault_bytes: u64,
     pub office_configured: bool,
-    /// Mirrors `users.enabled == "1"` (frozen-build override pending
-    /// with the licensing/security port).
+    /// Mirrors `users.enabled == "1"`. The frozen-build policy is
+    /// currently enforced by the security service, not this telemetry field.
     pub users_enabled: bool,
     pub ai_enabled: bool,
     pub db_bytes: i64,
