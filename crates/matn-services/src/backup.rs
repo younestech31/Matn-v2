@@ -1,14 +1,11 @@
 //! Consistent snapshot backup, encrypted `.ceb` restore, and office
 //! system telemetry — port of `backup_service.py` (REQ-OPS-01).
 //!
-//! Current integration boundary:
-//! * The security service and persistent keyring now exist, but this
-//!   backup API still receives `BackupCrypto` from its caller rather
-//!   than obtaining it from the settings-driven keyring itself. The
-//!   caller must supply the unwrapped DEK and KDF metadata. Integrating
-//!   the keyring directly is an outstanding security-closure task.
-//! * The refuse-plaintext-zip rule applies whenever crypto material is
-//!   supplied; callers must not silently omit it for a protected vault.
+//! Backup encryption is derived from the persistent `Keyring` itself.
+//! If encryption is configured, backup requires that keyring to be
+//! unlocked and emits a `.ceb` container; it refuses plaintext ZIP output.
+//! When encryption is not configured, it emits an explicitly unencrypted
+//! archive and returns a warning.
 //! * Snapshot: `VACUUM INTO` (consistent file copy) instead of the
 //!   SQLite Online Backup API — rusqlite's `backup` feature is not
 //!   enabled; the content guarantee (single consistent point-in-time
@@ -724,6 +721,7 @@ pub fn system_info(conn: &Connection, vault: &Vault, data_dir: &Path) -> Result<
 mod tests {
     use super::*;
     use matn_storage::open_memory;
+    use matn_storage::repos::depots;
     use std::path::PathBuf;
 
     fn setup(tag: &str) -> (Connection, Vault, PathBuf) {
