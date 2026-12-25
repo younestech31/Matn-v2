@@ -81,6 +81,19 @@ for key, value in (wc_manifest.get("workspace", {}).get("dependencies") or {}).i
     ):
         seeds.add(package)
 
+    # Resolve every explicit ../craft-libs path from the filesystem too.
+    # The path is relative to the WordCraft workspace root, not this script.
+    if local_path.startswith("../craft-libs/"):
+        relative_source = pathlib.Path(local_path).parts[1:]
+        source_manifest = cl_root.joinpath(*relative_source, "Cargo.toml")
+        if source_manifest.is_file():
+            resolved_package = tomllib.loads(source_manifest.read_text()).get("package", {}).get("name")
+            if resolved_package:
+                name_to_dir.setdefault(resolved_package, source_manifest.parent)
+                seeds.add(resolved_package)
+            else:
+                raise SystemExit(f"Craft-libs path has no package name: {local_path}")
+
 # Catch craft-* dependencies declared directly in individual WordCraft crates,
 # including build dependencies (for example craft-fonts-build).
 for manifest in (
@@ -111,6 +124,8 @@ pathlib.Path(os.environ["CLOSURE"]).write_text(
     "\n".join(f"{name}\t{name_to_dir[name]}" for name in sorted(closure)) + "\n"
 )
 print(f"closure: {len(closure)} crates")
+for required in ("craft-zip", "craft-docx", "craft-codepage", "craft-fonts-build"):
+    print(f"required {required}: {'included' if required in closure else 'not in selected closure'}")
 
 # Only Git-backed patch entries from Craft-libs need their source directories copied.
 patches = wc_manifest.get("patch", {}).get("crates-io", {}) or {}
