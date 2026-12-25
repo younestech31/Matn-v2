@@ -16,6 +16,7 @@ description = "مَتْن — منظومة تحرير العقود والتوث�
 
 [workspace.dependencies]
 matn-arabic = { path = "crates/matn-arabic" }
+matn-authoring = { path = "crates/matn-authoring" }
 matn-domain = { path = "crates/matn-domain" }
 matn-tokens = { path = "crates/matn-tokens" }
 matn-workspace = { path = "crates/matn-workspace" }

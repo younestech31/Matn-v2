@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "Matn contract domain: lifecycle states/gates, deed numbering, attestation numbers (std-only)"
+description = "Matn contract domain: lifecycle states/gates, deed numbering, attestation, hash chains, signing dates, limits"
 
 [dependencies]
+matn-arabic = { workspace = true }

@@ -1,0 +1,12 @@
+[package]
+name = "matn-validation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Validation gates + typed variable checks (port of validation.py + services/common.py + draft_service.validate_variables)"
+
+[dependencies]
+matn-arabic = { workspace = true }
+matn-authoring = { workspace = true }
+matn-tokens = { workspace = true }

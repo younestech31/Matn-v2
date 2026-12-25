@@ -1,0 +1,59 @@
+//! SQLite storage layer for Matn — design crate (Phase 1.5).
+//!
+//! The schema is carried over from the reference engine (`db.py`,
+//! `SCHEMA_VERSION = "8"`, migrations `0001`–`0008` in `migrations/`):
+//! behavior and invariants are preserved, the driver changes to Rust.
+//!
+//! Migration runner rules (reference `db.py`, kept identical):
+//! * files named `NNNN_*.sql` apply in order when `NNNN > current version`
+//!   (pending-only; already-applied steps are skipped);
+//! * foreign keys are disabled while a migration rebuilds a table, then
+//!   `PRAGMA foreign_key_check` must pass before the step is recorded;
+//! * the app connection runs WAL journaling + `synchronous = FULL`.
+//!
+//! Phase 1.5 implementation step (needs a Rust toolchain + crates.io):
+//! add `rusqlite` (bundled SQLite) and implement repositories mirroring
+//! `repos.py` (AuditRepo append-only chain, BrouillonRepo versioning,
+//! ActeRepo numbering head). Classified columns / vault files stay
+//! AES-256-GCM encrypted at rest (reference ADR-011/016), ported from
+//! `crypto.py` with the `aes-gcm` crate. See `docs/STORAGE-DESIGN-AR.md`.
+
+/// Current schema version of the carried-over DDL (migrations 0001–0008).
+pub const SCHEMA_VERSION: u32 = 8;
+
+/// Migration DDL shipped with the crate, in apply order.
+pub const MIGRATIONS: [(&str, &str); 8] = [
+    ("0001", include_str!("../migrations/0001_init.sql")),
+    ("0002", include_str!("../migrations/0002_persons.sql")),
+    ("0003", include_str!("../migrations/0003_integrity_and_versions.sql")),
+    ("0004", include_str!("../migrations/0004_archive_seal_and_numbering_head.sql")),
+    ("0005", include_str!("../migrations/0005_followup.sql")),
+    ("0006", include_str!("../migrations/0006_deed_workflow_redesign.sql")),
+    ("0007", include_str!("../migrations/0007_working_copy_records.sql")),
+    ("0008", include_str!("../migrations/0008_office_template_pin.sql")),
+];
+
+/// Connection pragmas for the application handle (WAL + full sync).
+pub const APP_PRAGMAS: [(&str, &str); 3] = [
+    ("journal_mode", "WAL"),
+    ("synchronous", "FULL"),
+    ("foreign_keys", "ON"),
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn migration_set_is_complete_and_ordered() {
+        assert_eq!(MIGRATIONS.len(), SCHEMA_VERSION as usize);
+        for (i, (prefix, sql)) in MIGRATIONS.iter().enumerate() {
+            assert_eq!(prefix.parse::<u32>().unwrap(), i as u32 + 1);
+            assert!(!sql.trim().is_empty(), "migration {prefix} must not be empty");
+        }
+        // Spot-check the load-bearing invariants of the carried-over schema.
+        let all: String = MIGRATIONS.iter().map(|(_, s)| *s).collect::<Vec<_>>().join("\n");
+        assert!(all.contains("CREATE TABLE IF NOT EXISTS audit_log") || all.contains("audit_log"));
+        assert!(all.contains("numbering_head"));
+    }
+}

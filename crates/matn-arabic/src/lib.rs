@@ -6,6 +6,7 @@
 //! testable and identical everywhere, with no dependency surprises.
 
 pub mod dates;
+pub mod linguist;
 pub mod numbers;
 pub mod pagination;
 
@@ -13,6 +14,7 @@ use std::fmt;
 
 pub use dates::{area_to_words_full, CalDate, area_to_words, date_to_words, day_month_to_words, day_month_year_with_digits, parse_date, year_to_words};
 pub use numbers::{amount_to_words_full, GrammaticalCase, amount_to_words, number_to_words};
+pub use linguist::{agree_phrase, inflect, role_label, tafqeet, ROLE_LABELS_AR};
 pub use pagination::{format_page_label, page_ordinal_feminine};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
