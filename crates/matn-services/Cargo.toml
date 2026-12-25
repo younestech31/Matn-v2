@@ -12,6 +12,7 @@ matn-authoring = { workspace = true }
 matn-domain = { workspace = true }
 matn-persons = { workspace = true }
 matn-storage = { workspace = true }
+matn-templates = { workspace = true }
 matn-tokens = { workspace = true }
 matn-validation = { workspace = true }
 rusqlite = { version = "0.32", features = ["bundled"] }

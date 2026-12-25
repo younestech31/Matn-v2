@@ -21,6 +21,7 @@ matn-domain = { path = "crates/matn-domain" }
 matn-persons = { path = "crates/matn-persons" }
 matn-services = { path = "crates/matn-services" }
 matn-storage = { path = "crates/matn-storage" }
+matn-templates = { path = "crates/matn-templates" }
 matn-tokens = { path = "crates/matn-tokens" }
 matn-validation = { path = "crates/matn-validation" }
 matn-workspace = { path = "crates/matn-workspace" }

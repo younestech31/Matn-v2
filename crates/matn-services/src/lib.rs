@@ -10,11 +10,17 @@
 
 pub mod approval;
 pub mod depot;
+pub mod docx_engine;
 pub mod draft;
 pub mod numbering;
 pub mod rendering;
 
-pub use rendering::{build_context, clauses_for, fmt_date, today_iso};
+pub use docx_engine::{
+    normalize_template, render, rendered_paragraphs, rendered_text_tokens, template_token_stream,
+    template_tokens, ClauseText, NormalizeFinding, RenderedParagraph, RenderedTextTokens,
+    TemplateInventory,
+};
+pub use rendering::{build_context, clauses_for, fmt_date, render_preview, template_bytes, today_iso};
 
 pub use draft::{
     brouillon_view, create_modele, exclusions, modele_labels, restore_snapshot, save_draft, set_exclusions,

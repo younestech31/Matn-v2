@@ -14,6 +14,7 @@ use matn_storage::error::{Result, StorageError};
 use matn_storage::repos::{actes, depots, drafts, misc, persons as person_rows};
 use matn_storage::utcnow;
 use matn_tokens::MergeContext;
+use matn_validation::RenderReport;
 use rusqlite::Connection;
 use std::collections::BTreeMap;
 
@@ -371,6 +372,42 @@ fn type_by_id(conn: &Connection, type_acte_id: i64) -> Result<String> {
         .ok()
         .flatten();
     Ok(label.unwrap_or_default())
+}
+
+/// Effective template bytes: office-custom templates land with the
+/// office-template service port; until then the pinned bundled default
+/// is the effective template (reference `template_bytes`).
+pub fn template_bytes(key: &str) -> Result<Vec<u8>> {
+    match matn_templates::bundled_template_bytes(key) {
+        Some(bytes) => Ok(bytes.to_vec()),
+        None => Err(msg(format!("لا يوجد قالب مدمج للمفتاح: {key}"))),
+    }
+}
+
+/// Render a preview document (reference `render_preview`). Dynamic
+/// pagination (`docx_pagination.apply_dynamic_pagination`) is the next
+/// port: when the recipe would paginate and the caller did not opt out,
+/// this returns an error instead of silently skipping pagination.
+pub fn render_preview(
+    conn: &Connection,
+    depot_id: i64,
+    template_key: &str,
+    mode: &str,
+    apply_pagination: Option<bool>,
+) -> Result<(Vec<u8>, RenderReport)> {
+    let recipe = matn_templates::recipes::get_recipe(template_key);
+    let mut context = build_context(conn, depot_id, mode)?;
+    let clauses: Vec<crate::docx_engine::ClauseText> = if recipe.include_clauses() {
+        clauses_for(conn, depot_id)?.iter().map(crate::docx_engine::ClauseText::from).collect()
+    } else {
+        Vec::new()
+    };
+    let (payload, report) = crate::docx_engine::render(&template_bytes(template_key)?, &mut context, &clauses, false, &[])?;
+    let should_paginate = apply_pagination.unwrap_or_else(|| recipe.pagination_policy() == "arabic_ordinal_footer");
+    if should_paginate {
+        return Err(msg("ترقيم الصفحات الديناميكي (docx_pagination) غير مُرحَّل بعد"));
+    }
+    Ok((payload, report))
 }
 
 /// Clauses of the current draft with variables expanded and exclusions

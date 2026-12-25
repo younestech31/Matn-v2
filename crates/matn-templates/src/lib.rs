@@ -138,6 +138,31 @@ pub const OFFICIAL_KEYS: [&str; 17] = [
     "fiche_versement", "bulletin_versement",
 ];
 
+/// Bundled official template bytes (assets/templates/matn/{key}.docx),
+/// embedded at compile time. `None` for non-official keys.
+pub fn bundled_template_bytes(key: &str) -> Option<&'static [u8]> {
+    Some(match key {
+        "acte" => include_bytes!("../assets/templates/matn/acte.docx").as_slice(),
+        "copie_acte" => include_bytes!("../assets/templates/matn/copie_acte.docx").as_slice(),
+        "extrait" => include_bytes!("../assets/templates/matn/extrait.docx").as_slice(),
+        "attistation" => include_bytes!("../assets/templates/matn/attistation.docx").as_slice(),
+        "publication" => include_bytes!("../assets/templates/matn/publication.docx").as_slice(),
+        "fiscale" => include_bytes!("../assets/templates/matn/fiscale.docx").as_slice(),
+        "hypoth" => include_bytes!("../assets/templates/matn/hypoth.docx").as_slice(),
+        "boal" => include_bytes!("../assets/templates/matn/boal.docx").as_slice(),
+        "proce_verbal" => include_bytes!("../assets/templates/matn/proce_verbal.docx").as_slice(),
+        "extrait_donation" => include_bytes!("../assets/templates/matn/extrait_donation.docx").as_slice(),
+        "extrait_location" => include_bytes!("../assets/templates/matn/extrait_location.docx").as_slice(),
+        "recu_depot" => include_bytes!("../assets/templates/matn/recu_depot.docx").as_slice(),
+        "recu_compta" => include_bytes!("../assets/templates/matn/recu_compta.docx").as_slice(),
+        "br4bis" => include_bytes!("../assets/templates/matn/br4bis.docx").as_slice(),
+        "fiche_versement_ar" => include_bytes!("../assets/templates/matn/fiche_versement_ar.docx").as_slice(),
+        "fiche_versement" => include_bytes!("../assets/templates/matn/fiche_versement.docx").as_slice(),
+        "bulletin_versement" => include_bytes!("../assets/templates/matn/bulletin_versement.docx").as_slice(),
+        _ => return None,
+    })
+}
+
 /// Figure stated in the reference study (section-headings count).
 pub const STUDY_CLAIMED_COUNT: usize = 28;
 
