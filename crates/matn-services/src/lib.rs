@@ -9,6 +9,7 @@
 //! crypto keyring flows in `matn-storage::crypto`).
 
 pub mod approval;
+pub mod backup;
 pub mod depot;
 pub mod docx_engine;
 pub mod docx_pagination;
@@ -50,6 +51,10 @@ pub use draft::{
     set_variable, simple_diff, snapshot_history, snapshot_view, start_draft, variable_values, DraftView,
 };
 
+pub use backup::{
+    backup, restore_backup, system_info, BackupCrypto, BackupOutcome, RestoreOutcome, SystemInfo,
+    COUNTED_TABLES,
+};
 pub use approval::{
     advance, approve, build_rel_path, compute_draft_fingerprint, evaluate, lifecycle_context, next_step,
     working_copy_status, working_filename, ApproveOutcome,
