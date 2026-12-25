@@ -9,7 +9,7 @@
 //! contract type, never a template key; templates here are the
 //! administrative/notarial output documents.
 
-use super::{doc_type_by_key, DOC_TYPES, GROUP_OTHERS};
+use super::{doc_type_by_key, DOC_TYPES, GROUP_MAIN, GROUP_OTHERS};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DocumentRecipe {
@@ -54,9 +54,7 @@ impl DocumentRecipe {
 /// Explicit production recipes for all 26 document types, in library
 /// display order. Administrative/fiscal/receipt documents intentionally
 /// exclude clauses unless their fixed template consumes them.
-pub const DOCUMENT_RECIPES: [DocumentRecipe; 26] = [
-    include!("recipes_table.rs")
-];
+pub const DOCUMENT_RECIPES: [DocumentRecipe; 26] = include!("recipes_table.rs");
 
 /// Result of a recipe lookup: a registered recipe, or the safe default
 /// for an unregistered custom template (no clauses, office+depot data).
@@ -149,7 +147,6 @@ pub fn list_recipes() -> Vec<&'static DocumentRecipe> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::GROUP_MAIN;
 
     #[test]
     fn catalogue_complete_and_aligned() {
