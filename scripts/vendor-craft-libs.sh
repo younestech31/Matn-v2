@@ -8,10 +8,13 @@
 #      target-specific dependencies; dev-dependencies excluded) seeded
 #      from every craft-* package referenced by vendor/wordcraft,
 #   3. copies those crates (stripped of tests/benches/examples/*.snap)
-#      into vendor/craft-libs/crates/<dir>, plus the forked crates the
-#      [patch.crates-io] section points at (craft-libs/vendor/<name>),
-#   4. rewrites the craft-libs git dependencies in
-#      vendor/wordcraft/Cargo.toml to path dependencies.
+#      into vendor/craft-libs/crates/<dir>, plus direct craft-* path
+#      dependencies and the forked crates the [patch.crates-io] section
+#      points at (craft-libs/vendor/<name>),
+#   4. recreates the pinned Craft-libs workspace root (package metadata,
+#      workspace dependencies and lints) under vendor/craft-libs,
+#   5. rewrites the craft-libs git dependencies in vendor/wordcraft/Cargo.toml
+#      to path dependencies.
 #
 # Measured at the pinned rev (run 2026-12-25): 252-crate closure ->
 # 251 dirs / 115 MiB stripped crates + 8 patch forks (5.5 MiB) =
@@ -66,9 +69,11 @@ def deps_of(manifest):
             elif isinstance(v, dict):
                 out.add((k, v.get("package", k)))
     scan(d.get("dependencies"))
+    scan(d.get("build-dependencies"))
     for t in (d.get("target") or {}).values():
         if isinstance(t, dict):
             scan(t.get("dependencies"))
+            scan(t.get("build-dependencies"))
     return out
 
 name2dir, crate_deps = {}, {}
@@ -81,8 +86,20 @@ for man in sorted(CL.glob("*/Cargo.toml")):
 wc_root = tomllib.loads((WC / "Cargo.toml").read_text())
 seeds = set()
 for k, v in (wc_root.get("workspace", {}).get("dependencies") or {}).items():
-    if isinstance(v, dict) and "git" in v:
-        seeds.add(v.get("package", k))
+    if not isinstance(v, dict):
+        continue
+    pkg = v.get("package", k)
+    git = str(v.get("git", ""))
+    dep_path = str(v.get("path", ""))
+    # WordCraft's own workspace dependencies include both Git-pinned
+    # Craft-libs packages and direct ../craft-libs path dependencies.
+    # Seed both; scanning only Git entries silently omitted packages such
+    # as craft-zip, even though WordCraft members require them.
+    if "storytold/craft-libs" in git or (
+        dep_path.startswith("../craft-libs/") and
+        (k.startswith("craft") or pkg.startswith("craft"))
+    ):
+        seeds.add(pkg)
 for man in list(WC.glob("crates/*/Cargo.toml")) + list(WC.glob("apps/*/Cargo.toml")) + [WC / "xtask/Cargo.toml"]:
     for key, pname in deps_of(man):
         if pname.startswith("craft") or key.startswith("craft"):
@@ -137,10 +154,101 @@ done < "$CLOSURE"
 
 if [ -s "$PATCHDIRS" ]; then
   echo ">> copying patch forks into vendor/craft-libs/vendor"
-  while IFS=$'\t' read -r name dir; do
+  while IFS=python3 - "$WC/Cargo.toml" "$CLOSURE" "$PATCHDIRS" "$WC/crates/ui-egui/Cargo.toml" <<'PY'
+import pathlib, re, sys
+manifest = pathlib.Path(sys.argv[1])
+text = manifest.read_text()
+dirs = {}
+for line in pathlib.Path(sys.argv[2]).read_text().splitlines():
+    if not line.strip():
+        continue
+    name, d = line.split("\t")
+    dirs[name] = f"crates/{pathlib.Path(d).name}"
+patchfile = pathlib.Path(sys.argv[3])
+if patchfile.exists():
+    for line in patchfile.read_text().splitlines():
+        if not line.strip():
+            continue
+        name, d = line.split("\t")
+        dirs[name] = f"vendor/{pathlib.Path(d).name}"
+rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4"
+base = (
+    r'(?P<key>[A-Za-z0-9_-]+) = \{ '
+    r'(?:package = "(?P<pkg>[^"]+)", )?git = "https://github\.com/storytold/craft-libs", rev = "' + rev + r'"'
+)
+def make_repl(trailing):
+    def repl(m):
+        pkg = m.group("pkg") or m.group("key")
+        loc = dirs.get(pkg)
+        if loc is None:
+            raise SystemExit(f"no vendored dir for {pkg}")
+        prefix = f'package = "{m.group("pkg")}", ' if m.group("pkg") else ""
+        return f'{m.group("key")} = {{ {prefix}path = "../craft-libs/{loc}"{trailing}'
+    return repl
+# Entries followed by more keys:  rev = "...", <rest>
+text, n1 = re.subn(base + r", ", make_repl(", "), text)
+# Entries ending the inline table: rev = "..." }
+text, n2 = re.subn(base + r" \}", make_repl(" }"), text)
+print(f"rewrote {n1 + n2} git deps in root manifest")
+manifest.write_text(text)
+
+# Direct build-dependency in crates/ui-egui/Cargo.toml (craft-fonts-build).
+ui = pathlib.Path(sys.argv[4])
+if ui.exists():
+    t = ui.read_text()
+    loc = dirs.get("craft-fonts-build")
+    if loc:
+        t = t.replace(
+            '{ git = "https://github.com/storytold/craft-libs", rev = "' + rev + '" }',
+            '{ path = "../../craft-libs/' + loc + '" }',
+        ).replace(
+            '{ git = "https://github.com/storytold/craft-libs", rev = "' + rev + '", features = ["subset"] }',
+            '{ path = "../../craft-libs/' + loc + '", features = ["subset"] }',
+        )
+        ui.write_text(t)
+        print("rewrote ui-egui build-dep")
+PY
+
+echo ">> done. Remaining git deps (egui fork patches) still fetch by pinned rev."
+echo ">> verify in a Rust env: cargo build --manifest-path vendor/wordcraft/Cargo.toml"
+\t' read -r name dir; do
     copy_stripped "$dir" "$ROOT/vendor/craft-libs/vendor/$name"
   done < "$PATCHDIRS"
 fi
+
+echo ">> writing the pinned Craft-libs workspace root"
+python3 - "$TMP/craft-libs/Cargo.toml" "$ROOT/vendor/craft-libs/Cargo.toml" <<'PY'
+import pathlib, re, sys
+
+source = pathlib.Path(sys.argv[1]).read_text()
+target = pathlib.Path(sys.argv[2])
+
+def section(name):
+    pattern = re.compile(r"^\[" + re.escape(name) + r"\]\s*$", re.MULTILINE)
+    match = pattern.search(source)
+    if not match:
+        raise SystemExit(f"missing [{name}] in pinned craft-libs Cargo.toml")
+    next_section = re.search(r"^\[[^\]]+\]\s*$", source[match.end():], re.MULTILINE)
+    end = match.end() + next_section.start() if next_section else len(source)
+    return source[match.start():end].strip()
+
+workspace = section("workspace")
+workspace = re.sub(
+    r"(?m)^members\s*=.*$",
+    'members = ["crates/*"]',
+    workspace,
+)
+parts = [
+    workspace,
+    section("workspace.package"),
+    section("workspace.dependencies"),
+    section("workspace.lints.rust"),
+    section("workspace.lints.cargo"),
+    section("workspace.lints.clippy"),
+]
+target.write_text("\n\n".join(parts) + "\n")
+print(f"wrote {target} with pinned workspace metadata and dependencies")
+PY
 
 echo ">> rewriting craft-libs git deps to path deps in vendor/wordcraft/Cargo.toml"
 python3 - "$WC/Cargo.toml" "$CLOSURE" "$PATCHDIRS" "$WC/crates/ui-egui/Cargo.toml" <<'PY'
