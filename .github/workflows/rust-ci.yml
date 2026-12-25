@@ -103,15 +103,21 @@ jobs:
           python-version: "3.11"
       - name: Regenerate the exact Craft-libs dependency closure
         run: bash scripts/vendor-craft-libs.sh
-      - name: Commit any missing pinned vendor crates
+      - name: Verify required document-core crates were copied
         run: |
-          if git diff --quiet; then
+          test -f vendor/craft-libs/crates/zip/Cargo.toml
+          test -f vendor/craft-libs/crates/docx/Cargo.toml
+          test -f vendor/craft-libs/crates/codepage/Cargo.toml
+          test -f vendor/craft-libs/crates/fonts-build/Cargo.toml
+      - name: Stage and commit any missing pinned vendor crates
+        run: |
+          git add -A -- vendor/craft-libs vendor/wordcraft/Cargo.toml
+          if git diff --cached --quiet -- vendor/craft-libs vendor/wordcraft/Cargo.toml; then
             echo "Craft-libs vendor tree is complete."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add vendor/craft-libs vendor/wordcraft/Cargo.toml
           git commit -m "build(vendor): complete pinned Craft-libs closure [skip ci]"
           git push origin "HEAD:${GITHUB_REF_NAME}"
 
