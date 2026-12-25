@@ -377,11 +377,12 @@ fn type_by_id(conn: &Connection, type_acte_id: i64) -> Result<String> {
 /// Effective template bytes: office-custom templates land with the
 /// office-template service port; until then the pinned bundled default
 /// is the effective template (reference `template_bytes`).
-pub fn template_bytes(key: &str) -> Result<Vec<u8>> {
-    match matn_templates::bundled_template_bytes(key) {
-        Some(bytes) => Ok(bytes.to_vec()),
-        None => Err(msg(format!("لا يوجد قالب مدمج للمفتاح: {key}"))),
-    }
+use matn_storage::vault::Vault;
+
+/// The template the engine renders with: the office customization when
+/// active and intact, else the bundled official default.
+pub fn template_bytes(conn: &Connection, vault: &Vault, key: &str) -> Result<Vec<u8>> {
+    crate::office_templates::effective_template_bytes(conn, vault, key)
 }
 
 /// Extract the VAL-01 rendered scan of a produced DOCX (mirror of the
@@ -404,6 +405,7 @@ pub fn rendered_scan(payload: &[u8]) -> Result<matn_validation::RenderedScan> {
 /// (reference `render_preview`).
 pub fn render_preview(
     conn: &Connection,
+    vault: &Vault,
     depot_id: i64,
     template_key: &str,
     mode: &str,
@@ -416,7 +418,7 @@ pub fn render_preview(
     } else {
         Vec::new()
     };
-    let (payload, report) = crate::docx_engine::render(&template_bytes(template_key)?, &mut context, &clauses, false, &[])?;
+    let (payload, report) = crate::docx_engine::render(&template_bytes(conn, vault, template_key)?, &mut context, &clauses, false, &[])?;
     let should_paginate = apply_pagination.unwrap_or_else(|| recipe.pagination_policy() == "arabic_ordinal_footer");
     let payload = if should_paginate {
         crate::docx_pagination::apply_dynamic_pagination(

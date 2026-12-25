@@ -13,6 +13,8 @@ pub mod depot;
 pub mod docx_engine;
 pub mod docx_pagination;
 pub mod draft;
+pub mod export_tokens;
+pub mod office_templates;
 pub mod numbering;
 pub mod rendering;
 
@@ -25,6 +27,14 @@ pub use docx_pagination::{
     apply_dynamic_pagination, build_pagination_paragraph, build_pagination_runs, detect_static_page_labels,
     evaluate_word_fields, field_nesting_depth, inspect_template_layout, is_static_page_label,
     strip_static_page_labels, LayoutInfo, PaginationMeta, StaticLabelHit, DEFAULT_MAX_ORDINAL_PAGES,
+};
+pub use export_tokens::{known_export_token, KNOWN_EXPORT_TOKENS};
+pub use office_templates::{
+    download_office_template_bytes, effective_template_bytes, import_office_template, office_rel_path,
+    office_template_bytes, office_template_fingerprints, office_template_status, office_template_statuses,
+    package_problems, restore_default_template, structure_problems, template_fingerprint,
+    validate_office_template, OfficeTemplateImport, OfficeTemplateStatus, StructureProblem,
+    TemplateValidationReport, MAX_OFFICE_TEMPLATE_BYTES, RECORDS_SETTING,
 };
 pub use rendering::{build_context, clauses_for, fmt_date, render_preview, rendered_scan, template_bytes, today_iso};
 

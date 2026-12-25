@@ -5,10 +5,11 @@
 //! come from a real official `render_preview` + VAL-01 scan, exactly
 //! as the reference computes them (only when a draft exists).
 //!
-//! Still pending their own ports:
-//! * office-template fingerprints inside the draft fingerprint —
-//!   `None` (the key stays absent, exactly as the reference behaves
-//!   for offices without template customization).
+//! Office-template customization folds into the draft fingerprint
+//! (only keys with an activation record) and `approve()` seals the
+//! effective template's fingerprint, via `office_templates`.
+//!
+//! Still pending its own port:
 //! * RBAC `_require("approve")`: Rust services take an explicit
 //!   signer label instead of an Actor session (same convention as
 //!   the draft/depot services); the audit trail records the signer.
@@ -125,7 +126,9 @@ pub(crate) fn draft_exclusions(conn: &Connection, draft_id: i64) -> Vec<i64> {
 }
 
 /// Deterministic draft fingerprint (reference `_compute_draft_fingerprint`).
-pub fn compute_draft_fingerprint(conn: &Connection, depot_id: i64) -> Result<String> {
+pub fn compute_draft_fingerprint(conn: &Connection, vault: &Vault, depot_id: i64) -> Result<String> {
+    let office_templates = crate::office_templates::office_template_fingerprints(conn, vault)?;
+    let office_templates = if office_templates.is_empty() { None } else { Some(office_templates) };
     let depot = require_depot(conn, depot_id)?;
     let draft = match drafts::by_depot(conn, depot_id)? {
         Some(d) => d,
@@ -147,12 +150,13 @@ pub fn compute_draft_fingerprint(conn: &Connection, depot_id: i64) -> Result<Str
         party2: depot.party2,
         declared_value: depot.declared_value,
         type_acte_id: if depot.type_acte_id == 0 { None } else { Some(depot.type_acte_id) },
-        office_templates: None,
+        office_templates,
     }))
 }
 
 pub fn working_copy_status(
     conn: &Connection,
+    vault: &Vault,
     wc_root: &Path,
     depot_id: i64,
     template_key: &str,
@@ -161,7 +165,7 @@ pub fn working_copy_status(
     let draft = drafts::by_depot(conn, depot_id)?;
     let (current_fp, recorded_fp, draft_has_wc_sha) = match &draft {
         Some(d) => (
-            compute_draft_fingerprint(conn, depot_id)?,
+            compute_draft_fingerprint(conn, vault, depot_id)?,
             d.working_copy_fingerprint.clone(),
             !d.working_copy_docx_sha.is_empty(),
         ),
@@ -257,7 +261,7 @@ pub fn lifecycle_context(conn: &Connection, vault: &Vault, wc_root: &Path, depot
         .map(|b| b.label)
         .collect();
 
-    let wc = working_copy_status(conn, wc_root, depot_id, "acte")?;
+    let wc = working_copy_status(conn, vault, wc_root, depot_id, "acte")?;
     let revision_no = draft.as_ref().map(|d| d.revision_no).unwrap_or(1);
     let revision_attested = match &draft {
         Some(_) => misc::attestations_for_depot(conn, depot_id)?
@@ -297,7 +301,7 @@ pub fn lifecycle_context(conn: &Connection, vault: &Vault, wc_root: &Path, depot
         Some(_) => {
             let signing = resolve_signing(conn, &depot)?;
             let (payload, report) =
-                crate::rendering::render_preview(conn, depot_id, "acte", "official", None)?;
+                crate::rendering::render_preview(conn, vault, depot_id, "acte", "official", None)?;
             let scanned = crate::rendering::rendered_scan(&payload)?;
             let opts = matn_validation::RenderGateOptions {
                 require_index: acte.is_some(),
@@ -455,7 +459,7 @@ pub fn approve(
     let acte = actes::by_depot(conn, depot_id)?;
     let signing = resolve_signing(conn, &depot)?;
     let (payload, report) =
-        crate::rendering::render_preview(conn, depot_id, "acte", "official", None)?;
+        crate::rendering::render_preview(conn, vault, depot_id, "acte", "official", None)?;
     let scanned = crate::rendering::rendered_scan(&payload)?;
     let opts = matn_validation::RenderGateOptions {
         require_index: acte.is_some(),
@@ -471,7 +475,7 @@ pub fn approve(
     let stored = vault.store(&payload, "docx", None)?;
     // Effective template fingerprint (bundled default until the
     // office-template service port; identical for uncustomized offices).
-    let template_sha = matn_domain::sha256_hex(&crate::rendering::template_bytes("acte")?);
+    let template_sha = crate::office_templates::template_fingerprint(conn, vault, "acte")?;
     let acte_ref = acte
         .as_ref()
         .map(|a| matn_domain::attestation::ActeRef { id: a.id, year: a.year, num: a.num, bis: a.bis });
@@ -633,7 +637,7 @@ mod tests {
 
         // Fill the variable and record the working-copy fingerprint (legacy path).
         drafts::upsert_variable(&conn, draft_id, "البائع", "person", "أحمد بن يوسف").unwrap();
-        let fp = compute_draft_fingerprint(&conn, depot_id).unwrap();
+        let fp = compute_draft_fingerprint(&conn, &vault, depot_id).unwrap();
         assert!(!fp.is_empty());
         drafts::record_working_copy(&conn, draft_id, &fp, "docxsha", None).unwrap();
 
@@ -643,7 +647,7 @@ mod tests {
 
         // Fingerprint tracks edits: change text → working copy stale again.
         drafts::save_markdown(&conn, draft_id, "# الحضور\nحضر [البائع] واتفقا على تعديل.").unwrap();
-        let wc = working_copy_status(&conn, &wc_root, depot_id, "acte").unwrap();
+        let wc = working_copy_status(&conn, &vault, &wc_root, depot_id, "acte").unwrap();
         assert_eq!(wc.status, "stale");
         let gate = evaluate(&conn, &vault, &wc_root, depot_id, "APPROVED", "local").unwrap();
         assert!(!gate.ok);
@@ -678,12 +682,12 @@ mod tests {
         let file = wc_root.join(&rel);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(&file, b"docx-bytes").unwrap();
-        let wc = working_copy_status(&conn, &wc_root, depot_id, "acte").unwrap();
+        let wc = working_copy_status(&conn, &vault, &wc_root, depot_id, "acte").unwrap();
         assert_eq!(wc.status, "orphaned", "reason: {}", wc.reason);
 
         // Register the record with matching sha → up_to_date.
         let sha = matn_domain::sha256_hex(b"docx-bytes");
-        let fp = compute_draft_fingerprint(&conn, depot_id).unwrap();
+        let fp = compute_draft_fingerprint(&conn, &vault, depot_id).unwrap();
         misc::working_copy_upsert(&conn, &misc::WorkingCopyRow {
             id: 0, depot_id, template_key: "acte".into(), revision_no: 1,
             rel_path: rel.clone(), file_sha256: sha.clone(), draft_fingerprint: fp.clone(),
@@ -691,13 +695,13 @@ mod tests {
             last_generated_at: "2026-03-02T00:00:00Z".into(), updated_at: "2026-03-02T00:00:00Z".into(),
         })
         .unwrap();
-        let wc = working_copy_status(&conn, &wc_root, depot_id, "acte").unwrap();
+        let wc = working_copy_status(&conn, &vault, &wc_root, depot_id, "acte").unwrap();
         assert_eq!(wc.status, "up_to_date", "reason: {}", wc.reason);
         assert!(wc.up_to_date);
 
         // External edit → externally_modified wins over stale/up_to_date.
         std::fs::write(&file, b"edited-externally").unwrap();
-        let wc = working_copy_status(&conn, &wc_root, depot_id, "acte").unwrap();
+        let wc = working_copy_status(&conn, &vault, &wc_root, depot_id, "acte").unwrap();
         assert_eq!(wc.status, "externally_modified");
 
         let ctx = lifecycle_context(&conn, &vault, &wc_root, depot_id).unwrap();
@@ -725,7 +729,7 @@ mod tests {
         assert!(err.contains("لا يمكن الاعتماد"), "unexpected: {err}");
 
         drafts::upsert_variable(&conn, draft_id, "البائع", "person", "أحمد بن يوسف").unwrap();
-        let fp = compute_draft_fingerprint(&conn, depot_id).unwrap();
+        let fp = compute_draft_fingerprint(&conn, &vault, depot_id).unwrap();
         drafts::record_working_copy(&conn, draft_id, &fp, "docxsha", None).unwrap();
 
         let out = approve(&conn, &vault, &wc_root, depot_id, "local", "ملاحظة").unwrap();
@@ -746,6 +750,35 @@ mod tests {
         let err = approve(&conn, &vault, &wc_root, depot_id, "local", "").unwrap_err().to_string();
         assert!(err.contains("معتمَد مسبقًا"), "unexpected: {err}");
 
+        let _ = std::fs::remove_dir_all(wc_root.parent().unwrap());
+    }
+
+    #[test]
+    fn approve_uses_office_template_fingerprint() {
+        let conn = open_memory().unwrap();
+        let (vault, wc_root) = test_dirs("approve-office");
+        let (depot_id, draft_id) = seed_drafted(&conn);
+        drafts::upsert_variable(&conn, draft_id, "البائع", "person", "أحمد بن يوسف").unwrap();
+
+        let fp_before = compute_draft_fingerprint(&conn, &vault, depot_id).unwrap();
+        drafts::record_working_copy(&conn, draft_id, &fp_before, "docxsha", None).unwrap();
+        assert!(evaluate(&conn, &vault, &wc_root, depot_id, "APPROVED", "local").unwrap().ok);
+
+        // Activating an office template enters the fingerprint → the
+        // working copy goes stale and the gate closes again.
+        let acte = matn_templates::bundled_template_bytes("acte").unwrap().to_vec();
+        crate::office_templates::import_office_template(&conn, &vault, "acte", &acte, "local").unwrap();
+        let fp_after = compute_draft_fingerprint(&conn, &vault, depot_id).unwrap();
+        assert_ne!(fp_before, fp_after);
+        assert!(!evaluate(&conn, &vault, &wc_root, depot_id, "APPROVED", "local").unwrap().ok);
+
+        drafts::record_working_copy(&conn, draft_id, &fp_after, "docxsha", None).unwrap();
+        let out = approve(&conn, &vault, &wc_root, depot_id, "local", "").unwrap();
+        assert_eq!(out.attestation.template_sha, matn_domain::sha256_hex(&acte));
+        assert_eq!(
+            crate::office_templates::template_fingerprint(&conn, &vault, "acte").unwrap(),
+            out.attestation.template_sha
+        );
         let _ = std::fs::remove_dir_all(wc_root.parent().unwrap());
     }
 }

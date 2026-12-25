@@ -69,6 +69,12 @@ pub fn aad_for(rel_path: &str) -> Vec<u8> {
 }
 
 impl Vault {
+    /// Current mode (Plain / Sealed / Locked) — lets callers tell a
+    /// locked vault (hard error) from a damaged entry (recoverable).
+    pub fn mode(&self) -> &VaultMode {
+        &self.mode
+    }
+
     pub fn open(root: impl AsRef<Path>, mode: VaultMode) -> Result<Vault> {
         let root = root.as_ref().to_path_buf();
         std::fs::create_dir_all(&root).map_err(|e| msg(e.to_string()))?;

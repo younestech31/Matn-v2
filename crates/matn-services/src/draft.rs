@@ -15,6 +15,7 @@ use matn_storage::audit::{append as audit_append, VaultState};
 use matn_storage::error::{Result, StorageError};
 use matn_storage::json::JsonValue;
 use matn_storage::repos::{actes, depots, drafts, misc};
+use matn_storage::vault::Vault;
 use matn_validation::WorkingCopyStatusCore;
 use rusqlite::Connection;
 use std::collections::BTreeMap;
@@ -288,7 +289,7 @@ pub struct DraftView {
     pub signing: ResolvedSigning,
 }
 
-pub fn brouillon_view(conn: &Connection, wc_root: &Path, depot_id: i64) -> Result<DraftView> {
+pub fn brouillon_view(conn: &Connection, vault: &Vault, wc_root: &Path, depot_id: i64) -> Result<DraftView> {
     let depot = require_depot(conn, depot_id)?;
     let acte = actes::by_depot(conn, depot_id)?;
     let draft = drafts::by_depot(conn, depot_id)?.ok_or_else(|| msg("لا توجد مسوّدة"))?;
@@ -322,7 +323,7 @@ pub fn brouillon_view(conn: &Connection, wc_root: &Path, depot_id: i64) -> Resul
     Ok(DraftView {
         signing: resolve_signing(conn, &depot)?,
         excluded: draft_exclusions(conn, draft.id),
-        working_copy: working_copy_status(conn, wc_root, depot_id, "acte")?,
+        working_copy: working_copy_status(conn, vault, wc_root, depot_id, "acte")?,
         warnings: parsed.warnings,
         variables,
         clauses,
@@ -356,6 +357,7 @@ fn require_unfrozen(draft: &drafts::BrouillonRow) -> Result<()> {
 
 pub fn start_draft(
     conn: &Connection,
+    vault: &Vault,
     wc_root: &Path,
     depot_id: i64,
     modele_id: Option<i64>,
@@ -399,10 +401,10 @@ pub fn start_draft(
         VaultState::Open,
     )?;
     maybe_advance_to_drafted(conn, &depot, actor)?;
-    brouillon_view(conn, wc_root, depot_id)
+    brouillon_view(conn, vault, wc_root, depot_id)
 }
 
-pub fn save_draft(conn: &Connection, wc_root: &Path, depot_id: i64, markdown: &str, actor: &str, reason: &str) -> Result<DraftView> {
+pub fn save_draft(conn: &Connection, vault: &Vault, wc_root: &Path, depot_id: i64, markdown: &str, actor: &str, reason: &str) -> Result<DraftView> {
     let actor = actor_or(actor);
     let depot = require_depot(conn, depot_id)?;
     let draft = drafts::by_depot(conn, depot_id)?.ok_or_else(|| msg("لا توجد مسوّدة"))?;
@@ -430,7 +432,7 @@ pub fn save_draft(conn: &Connection, wc_root: &Path, depot_id: i64, markdown: &s
         VaultState::Open,
     )?;
     maybe_advance_to_drafted(conn, &depot, actor)?;
-    brouillon_view(conn, wc_root, depot_id)
+    brouillon_view(conn, vault, wc_root, depot_id)
 }
 
 // ---------------------------------------------------------------------------
@@ -509,7 +511,7 @@ pub fn snapshot_view(conn: &Connection, depot_id: i64, revision: usize) -> Resul
     })
 }
 
-pub fn restore_snapshot(conn: &Connection, wc_root: &Path, depot_id: i64, revision: usize, actor: &str) -> Result<DraftView> {
+pub fn restore_snapshot(conn: &Connection, vault: &Vault, wc_root: &Path, depot_id: i64, revision: usize, actor: &str) -> Result<DraftView> {
     let actor = actor_or(actor);
     let draft = require_draft_row(conn, depot_id)?;
     require_unfrozen(&draft)?;
@@ -535,7 +537,7 @@ pub fn restore_snapshot(conn: &Connection, wc_root: &Path, depot_id: i64, revisi
         "REQ-AUD-01",
         VaultState::Open,
     )?;
-    brouillon_view(conn, wc_root, depot_id)
+    brouillon_view(conn, vault, wc_root, depot_id)
 }
 
 // ---------------------------------------------------------------------------
@@ -611,6 +613,10 @@ mod tests {
         dir
     }
 
+    fn vault_for(root: &Path) -> Vault {
+        Vault::plain(root.join("vault")).unwrap()
+    }
+
     fn seed_depot(conn: &Connection) -> i64 {
         conn.execute("INSERT INTO type_acte(id, label_ar) VALUES(1, 'بيع عقار')", []).unwrap();
         depots::create(conn, &depots::DepotRow {
@@ -650,10 +656,11 @@ mod tests {
     fn draft_flow_variables_snapshots() {
         let conn = open_memory().unwrap();
         let root = wc_root("flow");
+        let vault = vault_for(&root);
         let depot_id = seed_depot(&conn);
 
         // Start from pasted markdown (no modele).
-        let view = start_draft(&conn, &root, depot_id, None, Some("# الحضور\nحضر [البائع] وباع [العقار]."), "local").unwrap();
+        let view = start_draft(&conn, &vault, &root, depot_id, None, Some("# الحضور\nحضر [البائع] وباع [العقار]."), "local").unwrap();
         assert_eq!(view.draft.revision_no, 1);
         assert_eq!(view.variables.len(), 2);
         assert_eq!(view.clauses.len(), 1);
@@ -671,7 +678,7 @@ mod tests {
         assert_eq!(exclusions(&conn, depot_id).unwrap(), vec![1, 3]);
 
         // Save → snapshot #2 with a unified diff; history newest-first.
-        let view = save_draft(&conn, &root, depot_id, "# الحضور\nحضر [البائع] وتسلّم [العقار].", "local", "").unwrap();
+        let view = save_draft(&conn, &vault, &root, depot_id, "# الحضور\nحضر [البائع] وتسلّم [العقار].", "local", "").unwrap();
         assert!(view.draft.markdown.contains("تسلّم"));
         let history = snapshot_history(&conn, depot_id, 50).unwrap();
         assert_eq!(history.len(), 2);
@@ -684,15 +691,15 @@ mod tests {
         assert!(snapshot_view(&conn, depot_id, 99).is_err());
 
         // Restore forwards as a NEW snapshot (history never rewritten).
-        let view = restore_snapshot(&conn, &root, depot_id, 1, "local").unwrap();
+        let view = restore_snapshot(&conn, &vault, &root, depot_id, 1, "local").unwrap();
         assert!(view.draft.markdown.contains("وباع"));
         assert_eq!(snapshot_history(&conn, depot_id, 50).unwrap().len(), 3);
 
         // Frozen draft refuses save/set/restore (service-level Arabic message).
         drafts::freeze(&conn, view.draft.id).unwrap();
-        assert!(save_draft(&conn, &root, depot_id, "# x", "local", "").is_err());
+        assert!(save_draft(&conn, &vault, &root, depot_id, "# x", "local", "").is_err());
         assert!(set_variable(&conn, depot_id, "البائع", "آخر", None, "local").is_err());
-        assert!(restore_snapshot(&conn, &root, depot_id, 1, "local").is_err());
+        assert!(restore_snapshot(&conn, &vault, &root, depot_id, 1, "local").is_err());
         assert!(set_exclusions(&conn, depot_id, &[1]).is_err());
 
         let _ = std::fs::remove_dir_all(&root);
@@ -702,6 +709,7 @@ mod tests {
     fn modele_start_and_create() {
         let conn = open_memory().unwrap();
         let root = wc_root("modele");
+        let vault = vault_for(&root);
         let depot_id = seed_depot(&conn);
         let modele_id = create_modele(&conn, "بيع عقار", "نموذج البيع", "# بند أول\nنص [المبلغ].", "RTL").unwrap();
         let clauses = misc::clauses_for_modele(&conn, modele_id).unwrap();
@@ -709,8 +717,8 @@ mod tests {
         assert_eq!(clauses[0].include_default, 1);
 
         // No modele + no markdown → must choose.
-        assert!(start_draft(&conn, &root, depot_id, None, None, "local").is_err());
-        let view = start_draft(&conn, &root, depot_id, Some(modele_id), None, "local").unwrap();
+        assert!(start_draft(&conn, &vault, &root, depot_id, None, None, "local").is_err());
+        let view = start_draft(&conn, &vault, &root, depot_id, Some(modele_id), None, "local").unwrap();
         assert!(view.draft.markdown.contains("نص [المبلغ]"));
         assert_eq!(view.draft.modele_id, Some(modele_id));
         assert_eq!(view.variables.len(), 1);
