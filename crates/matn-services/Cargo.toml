@@ -7,8 +7,11 @@ license.workspace = true
 description = "مَتْن — خدمات التنسيق فوق المستودعات (ترقيم/فهرسة، اعتماد، تصدير…)"
 
 [dependencies]
+matn-arabic = { workspace = true }
 matn-authoring = { workspace = true }
 matn-domain = { workspace = true }
+matn-persons = { workspace = true }
 matn-storage = { workspace = true }
+matn-tokens = { workspace = true }
 matn-validation = { workspace = true }
 rusqlite = { version = "0.32", features = ["bundled"] }

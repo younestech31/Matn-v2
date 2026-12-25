@@ -67,6 +67,9 @@ pub struct MergeContext {
     pub values: BTreeMap<String, String>,
     pub variables: BTreeMap<String, String>,
     pub entity_tags: BTreeMap<String, String>,
+    /// Repeatable containers (reference `lists`, e.g. `parties`): each
+    /// item is a field→text map consumed by container expansion.
+    pub lists: BTreeMap<String, Vec<BTreeMap<String, String>>>,
     arabic_aliases: BTreeMap<String, String>, // arabic → latin
     pub missing: Vec<String>,
     pub empty: Vec<String>,
@@ -81,7 +84,21 @@ impl MergeContext {
         aliases: &[(&str, &str)],
     ) -> Self {
         let arabic_aliases = aliases.iter().map(|(latin, arabic)| (arabic.to_string(), latin.to_string())).collect();
-        Self { values, variables, entity_tags, arabic_aliases, missing: Vec::new(), empty: Vec::new(), used_from: BTreeMap::new() }
+        Self {
+            values,
+            variables,
+            entity_tags,
+            lists: BTreeMap::new(),
+            arabic_aliases,
+            missing: Vec::new(),
+            empty: Vec::new(),
+            used_from: BTreeMap::new(),
+        }
+    }
+
+    pub fn with_lists(mut self, lists: BTreeMap<String, Vec<BTreeMap<String, String>>>) -> Self {
+        self.lists = lists;
+        self
     }
 
     fn lookup(&self, name: &str) -> Option<(String, ResolvedSource)> {

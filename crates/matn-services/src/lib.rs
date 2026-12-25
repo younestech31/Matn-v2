@@ -12,6 +12,9 @@ pub mod approval;
 pub mod depot;
 pub mod draft;
 pub mod numbering;
+pub mod rendering;
+
+pub use rendering::{build_context, clauses_for, fmt_date, today_iso};
 
 pub use draft::{
     brouillon_view, create_modele, exclusions, modele_labels, restore_snapshot, save_draft, set_exclusions,
