@@ -517,7 +517,10 @@ mod tests {
             "undocumented-change"
         );
         undocumented.transformations = vec!["renamed styles".into()];
-        assert_eq!(file_problem("acte", Some(&undocumented), Some(ACTE_BYTES)), "");
+        assert_eq!(
+            file_problem("acte", Some(&undocumented), Some(ACTE_BYTES)),
+            ""
+        );
 
         assert_eq!(
             verified_original("reference", None, None),
