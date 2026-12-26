@@ -201,8 +201,10 @@ pub fn deliver(
     actor: &str,
 ) -> Result<i64> {
     crate::security::require_active_license(
+        conn,
+        vault,
         "تسجيل تسليم الوثائق",
-        vault.root(),
+        actor,
         None,
     )?;
     let acte = require_acte(conn, depot_id)?;
@@ -467,8 +469,10 @@ pub fn delivery_receipt(
     as_pdf: bool,
 ) -> Result<DeliveryReceiptOutcome> {
     crate::security::require_active_license(
+        conn,
+        vault,
         "إصدار وصل التسليم",
-        vault.root(),
+        actor,
         None,
     )?;
     let acte = require_acte(conn, depot_id)?;
