@@ -191,8 +191,10 @@ pub fn export_document(
     actor: &str,
 ) -> Result<ExportOutcome> {
     crate::security::require_active_license(
+        conn,
+        vault,
         "تصدير الوثائق الرسمية",
-        vault.root(),
+        actor,
         None,
     )?;
     let depot = require_depot(conn, depot_id)?;
@@ -472,8 +474,10 @@ pub fn export_pdf(
     actor: &str,
 ) -> Result<PdfExportOutcome> {
     crate::security::require_active_license(
+        conn,
+        vault,
         "تصدير ملف PDF",
-        vault.root(),
+        actor,
         None,
     )?;
     let acte = actes::by_depot(conn, depot_id)?;
