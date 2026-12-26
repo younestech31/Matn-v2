@@ -6,9 +6,8 @@
 //!
 //! Deviations forced by pending ports (documented, behavior when
 //! they land must replace these):
-//! * `system_secrets.py` (OS-secret-store auto-vault) is not ported:
-//!   no `_setup_auto_vault`; `security.auto_vault.id` still blocks
-//!   passphrase rotation exactly as in the reference.
+//! * OS-secret storage is ported in matn-storage::system_secrets; auto-vault
+//!   lifecycle helpers use it without writing recovery secrets to SQLite.
 //! * `licensing.py` is not ported yet: enforcement is paused
 //!   (`LICENSING_ENFORCEMENT_PAUSED = true`, as in the reference
 //!   build), so `require_active_license` returns the paused verdict;
@@ -348,6 +347,122 @@ pub fn set_idle_lock_minutes(
         "REQ-SEC-06",
     )?;
     Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// OS-managed automatic vault recovery
+// ---------------------------------------------------------------------------
+
+const AUTO_VAULT_ID: &str = "security.auto_vault.id";
+const AUTO_VAULT_STATE: &str = "security.auto_vault.state";
+const AUTO_VAULT_RECOVERY_PENDING: &str = "security.auto_vault.recovery_pending";
+
+/// Set up automatic encryption for a newly-created office only.
+/// The recovery key is stored in the OS credential store, never in SQLite.
+pub fn setup_auto_vault(
+    conn: &Connection,
+    keyring: &mut Keyring,
+    plain_vault: &Vault,
+    actor: &str,
+) -> Result<Vault> {
+    if keyring.configured(conn)? {
+        return Err(msg("التشفير مفعّل مسبقًا — لا يمكن إعداد الخزنة التلقائية"));
+    }
+    if setting_get(conn, AUTO_VAULT_ID, None)?.is_some_and(|id| !id.trim().is_empty()) {
+        return Err(msg("الخزنة التلقائية مهيأة مسبقًا"));
+    }
+
+    let account = matn_storage::system_secrets::new_id();
+    let recovery_key = b64_encode(&random_bytes(32));
+    matn_storage::system_secrets::store(&account, &recovery_key)
+        .map_err(|error| msg(error.to_string()))?;
+
+    if let Err(error) = setting_set(conn, AUTO_VAULT_ID, &account) {
+        let _ = matn_storage::system_secrets::delete(&account);
+        return Err(error);
+    }
+    if let Err(error) = setting_set(conn, AUTO_VAULT_STATE, "pending") {
+        let _ = matn_storage::system_secrets::delete(&account);
+        let _ = setting_set(conn, AUTO_VAULT_ID, "");
+        return Err(error);
+    }
+
+    // A failure after this point deliberately leaves "pending" in settings.
+    // Startup must stop rather than silently opening a partially initialized office.
+    setup_encryption(conn, keyring, plain_vault, &recovery_key, actor)?;
+    setting_set(conn, AUTO_VAULT_RECOVERY_PENDING, "1")?;
+    setting_set(conn, AUTO_VAULT_STATE, "active")?;
+
+    let dek = keyring.require_unlocked()?;
+    Vault::sealed(plain_vault.root(), dek)
+}
+
+/// Restore a configured auto-vault during application startup.
+/// Failure is fail-closed: no plaintext fallback is permitted.
+pub fn unlock_auto_vault(conn: &Connection, keyring: &mut Keyring) -> Result<bool> {
+    let Some(account) = setting_get(conn, AUTO_VAULT_ID, None)? else {
+        return Ok(false);
+    };
+    if account.trim().is_empty() {
+        return Ok(false);
+    }
+    let state = setting_get(conn, AUTO_VAULT_STATE, None)?.unwrap_or_default();
+    if state == "pending" {
+        return Err(msg(
+            "إعداد تشفير المكتب لم يكتمل؛ البيانات لم تُحذف. افحص حالة الخزنة قبل المتابعة",
+        ));
+    }
+    if state != "active" {
+        return Err(msg("حالة الخزنة التلقائية غير معروفة — تم إيقاف الفتح الآمن"));
+    }
+    if !keyring.configured(conn)? {
+        return Err(msg("إعداد الخزنة التلقائية موجود لكن التشفير غير مهيأ"));
+    }
+
+    let recovery_key = matn_storage::system_secrets::load(&account)
+        .map_err(|error| msg(error.to_string()))?;
+    keyring.unlock(conn, &recovery_key)?;
+    Ok(true)
+}
+
+/// Return the automatically-managed recovery key once, while confirmation is pending.
+pub fn auto_recovery_code(conn: &Connection, keyring: &Keyring) -> Result<String> {
+    if !keyring.configured(conn)? || !keyring.unlocked() {
+        return Err(StorageError::Locked("رمز الاسترداد غير متاح والخزنة مقفلة".into()));
+    }
+    if setting_get(conn, AUTO_VAULT_RECOVERY_PENDING, None)?.as_deref() != Some("1") {
+        return Err(msg("رمز الاسترداد غير متاح"));
+    }
+    let account = setting_get(conn, AUTO_VAULT_ID, None)?
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| msg("لا يوجد مفتاح استرداد تلقائي"))?;
+    matn_storage::system_secrets::load(&account).map_err(|error| msg(error.to_string()))
+}
+
+/// Acknowledge that the user has saved the one-time recovery code.
+pub fn ack_auto_recovery(conn: &Connection, keyring: &Keyring) -> Result<()> {
+    if !keyring.configured(conn)? || !keyring.unlocked() {
+        return Err(StorageError::Locked("رمز الاسترداد غير متاح والخزنة مقفلة".into()));
+    }
+    if setting_get(conn, AUTO_VAULT_RECOVERY_PENDING, None)?.as_deref() != Some("1") {
+        return Err(msg("رمز الاسترداد غير متاح"));
+    }
+    setting_set(conn, AUTO_VAULT_RECOVERY_PENDING, "0")
+}
+
+/// Refresh the OS-stored recovery secret after a successful manual unlock.
+pub fn remember_auto_vault_passphrase(conn: &Connection, passphrase: &str) -> Result<bool> {
+    let Some(account) = setting_get(conn, AUTO_VAULT_ID, None)? else {
+        return Ok(false);
+    };
+    if account.trim().is_empty()
+        || setting_get(conn, AUTO_VAULT_STATE, None)?.as_deref() != Some("active")
+    {
+        return Ok(false);
+    }
+    matn_storage::system_secrets::store(&account, passphrase)
+        .map_err(|error| msg(error.to_string()))?;
+    Ok(true)
 }
 
 // ---------------------------------------------------------------------------
