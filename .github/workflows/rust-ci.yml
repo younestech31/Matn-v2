@@ -163,6 +163,18 @@ jobs:
           -p wordcraft-render
           -p wordcraft-pdf
           -p wordcraft-engine
+      # Compile coverage for the remaining Phase-2 shell crates.
+      # zotero/mcp stay frozen (ADR-005) and are not selected.
+      - name: Check the UI shell crates
+        run: >
+          cargo check
+          --manifest-path vendor/wordcraft/Cargo.toml
+          -p wordcraft-control-key
+          -p wordcraft-docbin
+          -p wordcraft-validate
+          -p wordcraft-ui-egui
+          -p wordcraft-cli
+          -p wordcraft
       - name: Upload resolved WordCraft lockfile
         if: always()
         uses: actions/upload-artifact@v4

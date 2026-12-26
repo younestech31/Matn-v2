@@ -24,10 +24,11 @@ As of 2026-12-25, the branch `arena/8b8c58b7-matn-v2` contains:
 This does **not** yet constitute a fully offline or verified build.
 The `[patch.crates-io]` entries for the Storytold egui/winit forks still
 refer to pinned Git revisions. A build can therefore still need network
-access unless those repositories are also mirrored or vendored. The Matn
-branch did not contain `Cargo.lock` at this review, and neither the
-vendored WordCraft workspace nor the Matn workspace has a verified
-successful compile result yet.
+access unless those repositories are also mirrored or vendored.
+Both the Matn workspace (`cargo test --workspace`) and the vendored
+WordCraft document-core + UI-shell crates (`cargo check`) compile
+and pass in CI on Rust 1.95; the resolved `Cargo.lock` files are
+uploaded as CI artifacts rather than committed.
 
 ## License and branding obligations
 
