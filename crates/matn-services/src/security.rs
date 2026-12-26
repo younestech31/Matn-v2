@@ -1373,7 +1373,7 @@ pub fn limits_summary() -> JsonValue {
 }
 
 // ---------------------------------------------------------------------------
-// Licensing gate (paused in the reference build; manager port pending)
+// Offline licensing gate
 // ---------------------------------------------------------------------------
 
 fn paused_verdict() -> JsonValue {
@@ -1384,31 +1384,95 @@ fn paused_verdict() -> JsonValue {
     ])
 }
 
-pub fn license_status() -> Result<JsonValue> {
-    // Pending the licensing port: with enforcement paused the
-    // reference gate short-circuits to exactly this verdict.
-    Ok(paused_verdict())
+fn add_license_policy_fields(mut info: JsonValue) -> JsonValue {
+    let enforced = matn_services_licensing_enforced();
+    if let JsonValue::Object(pairs) = &mut info {
+        pairs.retain(|(key, _)| key != "enforced" && key != "enforcement_paused");
+        pairs.push((
+            "enforcement_paused".to_string(),
+            JsonValue::Bool(LICENSING_ENFORCEMENT_PAUSED),
+        ));
+        pairs.push(("enforced".to_string(), JsonValue::Bool(enforced)));
+    }
+    info
 }
 
-pub fn require_active_license(_action: &str) -> Result<JsonValue> {
+fn matn_services_licensing_enforced() -> bool {
+    crate::licensing::licensing_enforced(
+        LICENSING_ENFORCEMENT_PAUSED,
+        FROZEN_BUILD,
+        None,
+    )
+}
+
+pub fn license_status(
+    data_dir: &std::path::Path,
+    public_key_b64: Option<&str>,
+) -> Result<JsonValue> {
+    let manager = crate::licensing::LicenseManager::new(data_dir, FROZEN_BUILD);
+    let status = manager
+        .status(public_key_b64, None)
+        .map_err(msg)?;
+    Ok(add_license_policy_fields(status))
+}
+
+pub fn require_active_license(
+    action: &str,
+    data_dir: &std::path::Path,
+    public_key_b64: Option<&str>,
+) -> Result<JsonValue> {
     if LICENSING_ENFORCEMENT_PAUSED {
         return Ok(paused_verdict());
     }
-    Ok(JsonValue::Object(vec![
-        ("enforced".to_string(), JsonValue::Bool(false)),
-        ("licensed".to_string(), JsonValue::Bool(true)),
-    ]))
+    if !matn_services_licensing_enforced() {
+        return Ok(JsonValue::Object(vec![
+            ("enforced".to_string(), JsonValue::Bool(false)),
+            ("licensed".to_string(), JsonValue::Bool(true)),
+        ]));
+    }
+
+    let status = license_status(data_dir, public_key_b64)?;
+    if object_bool(&status, "licensed") != Some(true) {
+        let reason = object_string(&status, "error")
+            .filter(|value| !value.is_empty())
+            .unwrap_or("لا يوجد ترخيص نشط مربوط بهذا الجهاز");
+        return Err(msg(format!(
+            "يتطلب {action} ترخيصًا صالحًا لهذا الجهاز ({reason}) — فعّل الترخيص من إعدادات ترخيص الجهاز"
+        )));
+    }
+    Ok(status)
 }
 
-pub fn activate_license() -> Result<JsonValue> {
-    Err(msg("إدارة الترخيص ستتوفر مع منفذ الترخيص (مرحلة لاحقة)"))
+fn object_bool(value: &JsonValue, key: &str) -> Option<bool> {
+    value.get(key).and_then(JsonValue::as_bool)
 }
 
-pub fn deactivate_license() -> Result<JsonValue> {
-    Err(msg("إدارة الترخيص ستتوفر مع منفذ الترخيص (مرحلة لاحقة)"))
+fn object_string<'a>(value: &'a JsonValue, key: &str) -> Option<&'a str> {
+    value.get(key).and_then(JsonValue::as_str)
 }
 
-pub fn activation_request(conn: &Connection, office_name: &str) -> Result<String> {
+pub fn activate_license(
+    data_dir: &std::path::Path,
+    content: &str,
+    public_key_b64: Option<&str>,
+) -> Result<JsonValue> {
+    let manager = crate::licensing::LicenseManager::new(data_dir, FROZEN_BUILD);
+    manager
+        .activate(content, public_key_b64, None)
+        .map_err(msg)
+}
+
+pub fn deactivate_license(
+    data_dir: &std::path::Path,
+    public_key_b64: Option<&str>,
+) -> Result<JsonValue> {
+    let manager = crate::licensing::LicenseManager::new(data_dir, FROZEN_BUILD);
+    manager
+        .deactivate(public_key_b64, None)
+        .map_err(msg)
+}
+
+pub fn activation_request(conn: &Connection, office_name: &str) -> Result<JsonValue> {
     let office = get_office(conn)?;
     let name = if !office_name.trim().is_empty() {
         office_name.trim().to_string()
@@ -1420,7 +1484,13 @@ pub fn activation_request(conn: &Connection, office_name: &str) -> Result<String
     if name.trim().is_empty() {
         return Err(msg("هوية المكتب ناقصة: اسم المكتب مطلوب لطلب التفعيل"));
     }
-    Err(msg("طلب التفعيل سيتوفر مع منفذ الترخيص (مرحلة لاحقة)"))
+    crate::licensing::build_activation_request(
+        &name,
+        env!("CARGO_PKG_VERSION"),
+        None,
+        FROZEN_BUILD,
+    )
+    .map_err(msg)
 }
 
 // ---------------------------------------------------------------------------
