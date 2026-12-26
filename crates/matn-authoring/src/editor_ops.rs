@@ -528,7 +528,7 @@ mod tests {
 
     #[test]
     fn clause_crud() {
-        let added = add_clause(MD, "أحكام", "نص جديد", Some(0));
+        let added = add_clause(MD, "أحكام", "نص جديد", Some(1));
         assert!(added.contains("# أحكام"));
         assert!(added.find("# أحكام").unwrap() > added.find("# الثمن").unwrap());
 
