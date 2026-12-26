@@ -342,6 +342,8 @@ jobs:
           exit $status
       - name: Check the Matn desktop host
         run: cargo check --manifest-path apps/matn-desktop/Cargo.toml
+      - name: Test the Matn desktop command host
+        run: cargo test --manifest-path apps/matn-desktop/Cargo.toml --lib
       - name: Upload resolved Matn desktop lockfile
         if: always()
         uses: actions/upload-artifact@v4

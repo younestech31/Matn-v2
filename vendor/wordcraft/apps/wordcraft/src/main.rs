@@ -447,7 +447,7 @@ fn services(spool: Spool, intake: FileIntake, nightly: bool) -> Services {
         .then(|| -> MakeDefault { Box::new(|| craft::platform::default_app::make_default(&default_apps::identity())) });
     #[cfg(not(any(unix, windows)))]
     let make_default_app: Option<MakeDefault> = None;
-    Services {
+    let mut services = Services {
         print: Some(spool),
         #[cfg(any(windows, unix))]
         print_papers: Some(wordcraft_ui_egui::native_print_papers),
@@ -462,7 +462,14 @@ fn services(spool: Spool, intake: FileIntake, nightly: bool) -> Services {
         #[cfg(all(unix, not(target_os = "macos")))]
         set_primary_text: Some(Box::new(primary::set)),
         ..Default::default()
+    };
+    // Matn desktop: install the Matn command host (the `matn.*` bridge) into
+    // the shell's extension port. Plain WordCraft builds never see this.
+    #[cfg(feature = "matn")]
+    if let Ok(profile_dir) = matn_settings_dir() {
+        services.extension = Some(Box::new(matn_desktop::MatnHost::new(profile_dir)));
     }
+    services
 }
 
 /// A PNG as the pixels the system clipboard takes, `None` for anything that doesn't decode within

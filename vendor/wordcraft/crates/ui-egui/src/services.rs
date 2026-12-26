@@ -46,4 +46,10 @@ pub struct Services {
     pub intake: Option<craft::platform::open::FileIntake>,
     /// Desktop (Linux/BSD): publish `text` to the X11/Wayland primary selection (#6473).
     pub set_primary_text: Option<Box<dyn Fn(&str) -> bool>>,
+    /// The host application's own command namespace (for example Matn's
+    /// `matn.*` commands), dispatched by `WordApp::run` around the engine:
+    /// claimed commands go to the extension with the live session, and
+    /// every other command passes its guard first. `None` (plain
+    /// WordCraft, web) keeps the stock dispatch untouched.
+    pub extension: Option<Box<dyn crate::app_extension::AppExtension>>,
 }

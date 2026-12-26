@@ -28,6 +28,8 @@ macro_rules! tl {
 
 pub mod a11y;
 pub mod a11y_pane;
+pub mod app_extension;
+pub use app_extension::AppExtension;
 pub mod backstage;
 pub mod canvas;
 pub mod caret_glide;

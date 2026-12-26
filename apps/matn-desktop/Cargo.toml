@@ -28,6 +28,7 @@ wordcraft-fonts = { path = "../../vendor/wordcraft/crates/fonts" }
 wordcraft-ui-egui = { path = "../../vendor/wordcraft/crates/ui-egui" }
 wordcraft-geom = { path = "../../vendor/wordcraft/crates/geom", features = ["image"] }
 wordcraft-control-key = { path = "../../vendor/wordcraft/crates/control-key" }
+matn-arabic = { path = "../../crates/matn-arabic" }
 eframe = { version = "0.37", default-features = false, features = ["default_fonts", "wgpu", "accesskit", "clipboard", "wayland", "x11", "links"] }
 egui = "0.37"
 serde_json = "1"

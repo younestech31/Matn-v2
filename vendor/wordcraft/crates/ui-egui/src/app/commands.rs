@@ -260,6 +260,19 @@ impl WordApp {
 
     fn execute_command(&mut self, id: &str, params: Value, bitmap_if_empty: bool) -> Result<Value, String> {
         self.clear_command_targets(id);
+        // The host application's own namespace (e.g. Matn's `matn.*`): claimed
+        // commands run against the live session through the extension port, so
+        // their edits join the engine's undo history like any other command.
+        if let Some(mut ext) = self.services.extension.take() {
+            let result = if ext.handles(id) { Some(ext.run(&mut self.session, id, &params)) } else { None };
+            self.services.extension = Some(ext);
+            if let Some(result) = result {
+                if let Err(e) = &result {
+                    self.status(e.clone());
+                }
+                return result;
+            }
+        }
         if let Some(error) = self.document_required_error(id) {
             return Err(error);
         }
@@ -426,6 +439,15 @@ impl WordApp {
         let composing_before = !self.canvas.ime_preedit.is_empty();
         let old_path = self.session.path.clone();
         let stroke_history_keeps_view = self.stroke_history_keeps_view(id, &params);
+        // The extension's guard (e.g. Matn's freeze policy) runs before the
+        // engine sees any unclaimed command: a refusal here blocks the edit
+        // on every dispatch path that funnels through `run`, typing included.
+        if let Some(ext) = self.services.extension.as_deref() {
+            if let Err(e) = ext.guard(&self.session, id, &params) {
+                self.status(e.clone());
+                return Err(e);
+            }
+        }
         let r = if self.ime_origin { self.session.run_ime(id, &params) } else { self.session.run(id, &params) };
         // Only the engine's no-content result can fall back. Protection and insertion failures
         // still report their own error, and the empty paste did not create an undo step.

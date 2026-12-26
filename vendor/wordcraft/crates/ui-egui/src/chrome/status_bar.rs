@@ -30,6 +30,17 @@ pub(crate) fn show(ui: &mut Ui, _cx: &mut BodyCx<'_>, app: &mut WordApp) {
     if !app.has_document() {
         return;
     }
+    // The host extension's own entry point (e.g. Matn's tafqeet probe until a
+    // Matn tab/panel exists): one button, run through the ordinary command
+    // dispatch so undo, status reporting and guards all apply.
+    let action = app.services.extension.as_deref().and_then(|ext| ext.status_bar_action());
+    if let Some((label, id, params)) = action {
+        if ui.button(label.as_str()).clicked()
+            && let Err(e) = app.run(&id, params)
+        {
+            app.status(e);
+        }
+    }
     // The controls give way in a narrow window (#5886): the step that fits the room the page left them in the last
     // pass.
     let step = app.chrome.status_fit.step();
