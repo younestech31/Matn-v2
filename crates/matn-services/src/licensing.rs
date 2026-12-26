@@ -910,6 +910,18 @@ mod tests {
     use ring::signature::{Ed25519KeyPair, KeyPair};
 
     #[test]
+    fn frozen_build_pins_public_key_and_enforces_licensing_when_unpaused() {
+        assert_eq!(
+            resolve_public_key(Some(DEFAULT_PUBLIC_KEY_B64), true).unwrap(),
+            DEFAULT_PUBLIC_KEY_B64
+        );
+        assert!(resolve_public_key(Some("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="), true).is_err());
+        assert!(licensing_enforced(false, true, None));
+        assert!(!licensing_enforced(true, true, None));
+        assert!(!licensing_enforced(false, false, Some(false)));
+    }
+
+    #[test]
     fn canonical_json_sorts_nested_objects_and_keeps_utf8() {
         let value =
             json::parse(r#"{"z":1,"a":{"ث":2,"b":"مَتْن"},"items":[{"y":true,"x":null}]}"#).unwrap();
