@@ -73,6 +73,11 @@ jobs:
         uses: dtolnay/rust-toolchain@1.95.0
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
+      - name: Install LibreOffice for PDF smoke tests
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libreoffice-writer-nogui fonts-noto-core
+          soffice --version
       - name: Compile and run all workspace tests
         run: |
           set +e
@@ -119,6 +124,8 @@ jobs:
           PY
           fi
           exit $status
+        env:
+          MATN_REQUIRE_LIBREOFFICE: "1"
       - name: Upload resolved Matn lockfile
         if: always()
         uses: actions/upload-artifact@v4

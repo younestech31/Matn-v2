@@ -247,3 +247,25 @@ fn official_template_matrix() {
         failures.join("\n")
     );
 }
+
+/// PDF smoke: the rendered acte template converts through LibreOffice
+/// to a real PDF. Enforced only where MATN_REQUIRE_LIBREOFFICE=1
+/// (CI installs LibreOffice); skipped elsewhere so contributor
+/// machines without it stay green.
+#[test]
+fn pdf_smoke_acte() {
+    let require = std::env::var("MATN_REQUIRE_LIBREOFFICE").as_deref() == Ok("1");
+    let bytes = bundled_template_bytes("acte").expect("acte template bundled");
+    let mut ctx = MergeContext::new(BTreeMap::new(), BTreeMap::new(), BTreeMap::new(), &[]);
+    let (docx, _report) = render(bytes, &mut ctx, &[], false, &[]).expect("acte renders");
+    match matn_services::export::to_pdf(&docx) {
+        Ok((pdf, renderer)) => {
+            assert_eq!(renderer, "libreoffice");
+            assert!(pdf.starts_with(b"%PDF"), "output is not a PDF");
+            assert!(pdf.len() > 4096, "suspiciously small PDF: {} bytes", pdf.len());
+        }
+        Err(e) => {
+            assert!(!require, "LibreOffice required (MATN_REQUIRE_LIBREOFFICE=1) but conversion failed: {e}");
+        }
+    }
+}
