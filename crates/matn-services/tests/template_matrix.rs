@@ -242,11 +242,16 @@ fn official_template_matrix() {
         }
         let rendered_text = joined_text(&rendered);
         if !inventory.names.is_empty() {
+            let fixture_value_seen = inventory
+                .names
+                .iter()
+                .map(|name| sample_value(name))
+                .any(|value| !value.is_empty() && rendered_text.contains(&value));
             check(
                 &mut failures,
                 key,
-                rendered_text.contains(SENTINEL),
-                "Arabic sentinel value missing from rendered text".to_string(),
+                fixture_value_seen,
+                "no type-appropriate fixture value survived rendering".to_string(),
             );
         }
         // (d) static template text (Arabic/French legal prose) survives.
