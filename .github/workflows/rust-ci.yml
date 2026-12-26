@@ -112,6 +112,9 @@ jobs:
               for context in lines[lo:hi]:
                   if context.strip():
                       print(f"::notice::{esc(context.strip()[:220])}")
+          detail = [ln.strip() for ln in lines if re.match(r"^\[[a-z0-9_]+\] ", ln.strip())]
+          for d in detail[:25]:
+              print(f"::error title={esc(d[:140])}::{esc(d)}")
           print(f"::error::{len(errs)} compiler/error lines, {len(failed_indices)} failed test(s)")
           PY
           fi

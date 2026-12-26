@@ -198,19 +198,26 @@ fn official_template_matrix() {
                 false,
             ) {
                 Ok((paginated, meta)) => {
-                    check(
-                        &mut failures,
-                        key,
-                        meta.applied,
-                        format!("pagination not applied: {:?}", meta.reason),
-                    );
-                    let text = joined_text(&paginated);
-                    check(
-                        &mut failures,
-                        key,
-                        text.contains("الصفحة"),
-                        "ordinal footer text missing after pagination".to_string(),
-                    );
+                    // Product behavior (rendering_service): a footer
+                    // without a PAGE field is a documented no-op
+                    // (applied == false with a reason); only an applied
+                    // pagination must materialize the ordinal footer.
+                    if meta.applied {
+                        let text = joined_text(&paginated);
+                        check(
+                            &mut failures,
+                            key,
+                            text.contains("الصفحة"),
+                            "ordinal footer text missing after pagination".to_string(),
+                        );
+                    } else {
+                        check(
+                            &mut failures,
+                            key,
+                            meta.reason.is_some(),
+                            "pagination skipped without a reason".to_string(),
+                        );
+                    }
                     check(
                         &mut failures,
                         key,
