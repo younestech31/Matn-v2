@@ -17,8 +17,9 @@
 
 use matn_domain::lifecycle::Actor;
 use matn_storage::audit::{
-    append_with_keyring as audit_append_with_keyring, entries as audit_entries_raw,
-    verify_chain as audit_verify_chain,
+    append_with_keyring as audit_append_with_keyring,
+    append_with_vault as audit_append_with_vault,
+    entries as audit_entries_raw, verify_chain as audit_verify_chain,
 };
 use matn_storage::classify::{NO_PII_TABLES, PII_COLUMNS};
 use matn_storage::crypto::{
@@ -31,7 +32,7 @@ use matn_storage::repos::misc::{
     UserRow,
 };
 use matn_storage::utcnow;
-use matn_storage::vault::Vault;
+use matn_storage::vault::{Vault, VaultMode};
 use rusqlite::{params, Connection};
 
 fn msg(text: impl Into<String>) -> StorageError {
@@ -1415,8 +1416,10 @@ pub fn license_status(
 }
 
 pub fn require_active_license(
+    conn: &Connection,
+    vault: &Vault,
     action: &str,
-    data_dir: &std::path::Path,
+    actor: &str,
     public_key_b64: Option<&str>,
 ) -> Result<JsonValue> {
     if LICENSING_ENFORCEMENT_PAUSED {
@@ -1429,8 +1432,23 @@ pub fn require_active_license(
         ]));
     }
 
-    let status = license_status(data_dir, public_key_b64)?;
+    let status = license_status(vault.root(), public_key_b64)?;
     if object_bool(&status, "licensed") != Some(true) {
+        if !matches!(vault.mode(), VaultMode::Locked) {
+            audit_append_with_vault(
+                conn,
+                vault,
+                actor,
+                "license.blocked",
+                "license",
+                "0",
+                &format!(
+                    "action={action} status={}",
+                    object_string(&status, "status").unwrap_or("")
+                ),
+                "REQ-LIC-01",
+            )?;
+        }
         let reason = object_string(&status, "error")
             .filter(|value| !value.is_empty())
             .unwrap_or("لا يوجد ترخيص نشط مربوط بهذا الجهاز");
@@ -1450,24 +1468,72 @@ fn object_string<'a>(value: &'a JsonValue, key: &str) -> Option<&'a str> {
 }
 
 pub fn activate_license(
+    conn: &Connection,
+    keyring: &Keyring,
     data_dir: &std::path::Path,
     content: &str,
     public_key_b64: Option<&str>,
+    actor: &str,
 ) -> Result<JsonValue> {
     let manager = crate::licensing::LicenseManager::new(data_dir, FROZEN_BUILD);
-    manager
+    let info = manager
         .activate(content, public_key_b64, None)
-        .map_err(msg)
+        .map_err(msg)?;
+    if !locked(conn, keyring)? {
+        audit(
+            conn,
+            keyring,
+            actor,
+            "license.activated",
+            "license",
+            "0",
+            &format!(
+                "id={} edition={}",
+                object_string(&info, "license_id").unwrap_or(""),
+                object_string(&info, "edition").unwrap_or("")
+            ),
+            "REQ-LIC-01",
+        )?;
+    }
+    Ok(info)
 }
 
 pub fn deactivate_license(
+    conn: &Connection,
+    keyring: &Keyring,
     data_dir: &std::path::Path,
     public_key_b64: Option<&str>,
+    actor: &str,
 ) -> Result<JsonValue> {
     let manager = crate::licensing::LicenseManager::new(data_dir, FROZEN_BUILD);
-    manager
+    let outcome = manager
         .deactivate(public_key_b64, None)
-        .map_err(msg)
+        .map_err(msg)?;
+    let receipt = outcome.get("transfer_receipt");
+    if !locked(conn, keyring)? {
+        audit(
+            conn,
+            keyring,
+            actor,
+            "license.deactivated",
+            "license",
+            "0",
+            &format!(
+                "id={} receipt={}",
+                receipt
+                    .and_then(|value| object_string(value, "license_id"))
+                    .unwrap_or(""),
+                receipt
+                    .and_then(|value| object_string(value, "receipt_sha256"))
+                    .unwrap_or("")
+                    .chars()
+                    .take(16)
+                    .collect::<String>()
+            ),
+            "REQ-LIC-01",
+        )?;
+    }
+    Ok(outcome)
 }
 
 pub fn activation_request(conn: &Connection, office_name: &str) -> Result<JsonValue> {
@@ -1479,9 +1545,6 @@ pub fn activation_request(conn: &Connection, office_name: &str) -> Result<JsonVa
     } else {
         office.name_fr.clone()
     };
-    if name.trim().is_empty() {
-        return Err(msg("هوية المكتب ناقصة: اسم المكتب مطلوب لطلب التفعيل"));
-    }
     crate::licensing::build_activation_request(
         &name,
         env!("CARGO_PKG_VERSION"),
