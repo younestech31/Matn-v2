@@ -1976,10 +1976,14 @@ mod tests {
 
     #[test]
     fn paused_license_gate_preserves_trial_access() {
+        let conn = matn_storage::open_memory().unwrap();
         let root = tempdir("license-paused");
+        let vault = Vault::plain(&root).unwrap();
         let gate = require_active_license(
+            &conn,
+            &vault,
             "تصدير الوثائق الرسمية",
-            &root,
+            "local",
             None,
         )
         .unwrap();
