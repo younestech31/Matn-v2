@@ -39,8 +39,10 @@ fn build_context(names: &[String], blocks: &[String]) -> MergeContext {
         values.insert(name.clone(), SENTINEL.to_string());
     }
     let mut ctx = MergeContext::new(values.clone(), values, BTreeMap::new(), &[]);
-    let item: BTreeMap<String, String> =
-        names.iter().map(|n| (n.clone(), SENTINEL.to_string())).collect();
+    let item: BTreeMap<String, String> = names
+        .iter()
+        .map(|n| (n.clone(), SENTINEL.to_string()))
+        .collect();
     for block in blocks {
         ctx.lists.insert(block.clone(), vec![item.clone()]);
     }
@@ -49,7 +51,11 @@ fn build_context(names: &[String], blocks: &[String]) -> MergeContext {
 
 fn joined_text(docx: &[u8]) -> String {
     match rendered_paragraphs(docx) {
-        Ok(paras) => paras.iter().map(|p| p.text.as_str()).collect::<Vec<_>>().join("\n"),
+        Ok(paras) => paras
+            .iter()
+            .map(|p| p.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n"),
         Err(e) => format!("<paragraph extraction failed: {e}>"),
     }
 }
@@ -85,7 +91,12 @@ fn official_template_matrix() {
         };
         // (a) sound OOXML package as shipped.
         let problems = package_problems(bytes);
-        check(&mut failures, key, problems.is_empty(), format!("package_problems: {problems:?}"));
+        check(
+            &mut failures,
+            key,
+            problems.is_empty(),
+            format!("package_problems: {problems:?}"),
+        );
 
         let inventory = match template_tokens(bytes) {
             Ok(inv) => inv,
@@ -94,20 +105,33 @@ fn official_template_matrix() {
                 continue;
             }
         };
-        check(&mut failures, key, 
+        check(
+            &mut failures,
+            key,
             inventory.parts.contains_key("word/document.xml"),
             "word/document.xml part missing".to_string(),
         );
         // (b) only known export tokens.
-        let unknown: Vec<&String> =
-            inventory.names.iter().filter(|n| !known_export_token(n)).collect();
-        check(&mut failures, key, unknown.is_empty(), format!("unknown tokens: {unknown:?}"));
+        let unknown: Vec<&String> = inventory
+            .names
+            .iter()
+            .filter(|n| !known_export_token(n))
+            .collect();
+        check(
+            &mut failures,
+            key,
+            unknown.is_empty(),
+            format!("unknown tokens: {unknown:?}"),
+        );
 
         // (c) full render with a complete synthetic context.
         let stream = template_token_stream(bytes).unwrap_or_default();
         let blocks = block_names(&stream);
         let mut ctx = build_context(&inventory.names, &blocks);
-        let clauses = [ClauseText { title: SENTINEL.to_string(), body: SENTINEL.to_string() }];
+        let clauses = [ClauseText {
+            title: SENTINEL.to_string(),
+            body: SENTINEL.to_string(),
+        }];
         let rendered = match render(bytes, &mut ctx, &clauses, false, &[]) {
             Ok((out, _report)) => out,
             Err(e) => {
@@ -116,7 +140,12 @@ fn official_template_matrix() {
             }
         };
         let problems = package_problems(&rendered);
-        check(&mut failures, key, problems.is_empty(), format!("rendered package_problems: {problems:?}"));
+        check(
+            &mut failures,
+            key,
+            problems.is_empty(),
+            format!("rendered package_problems: {problems:?}"),
+        );
         match rendered_text_tokens(&rendered) {
             Ok(toks) => check(
                 toks.dollar_tokens.is_empty(),
@@ -126,14 +155,18 @@ fn official_template_matrix() {
         }
         let rendered_text = joined_text(&rendered);
         if !inventory.names.is_empty() {
-            check(&mut failures, key, 
+            check(
+                &mut failures,
+                key,
                 rendered_text.contains(SENTINEL),
                 "Arabic sentinel value missing from rendered text".to_string(),
             );
         }
         // (d) static template text (Arabic/French legal prose) survives.
         if let Some(fragment) = static_fragment(bytes) {
-            check(&mut failures, key, 
+            check(
+                &mut failures,
+                key,
                 rendered_text.contains(&fragment),
                 format!("static fragment lost: {fragment:?}"),
             );
@@ -143,7 +176,9 @@ fn official_template_matrix() {
             .chars()
             .any(|c| matches!(c, 'é' | 'è' | 'ê' | 'à' | 'ç' | 'ù' | 'ô' | 'î' | 'ï'));
         if has_french_mark {
-            check(&mut failures, key, 
+            check(
+                &mut failures,
+                key,
                 rendered_text
                     .chars()
                     .any(|c| matches!(c, 'é' | 'è' | 'ê' | 'à' | 'ç' | 'ù' | 'ô' | 'î' | 'ï')),
@@ -161,13 +196,22 @@ fn official_template_matrix() {
                 false,
             ) {
                 Ok((paginated, meta)) => {
-                    check(&mut failures, key, meta.applied, format!("pagination not applied: {:?}", meta.reason));
+                    check(
+                        &mut failures,
+                        key,
+                        meta.applied,
+                        format!("pagination not applied: {:?}", meta.reason),
+                    );
                     let text = joined_text(&paginated);
-                    check(&mut failures, key, 
+                    check(
+                        &mut failures,
+                        key,
                         text.contains("الصفحة"),
                         "ordinal footer text missing after pagination".to_string(),
                     );
-                    check(&mut failures, key, 
+                    check(
+                        &mut failures,
+                        key,
                         package_problems(&paginated).is_empty(),
                         "paginated package_problems not empty".to_string(),
                     );
@@ -177,5 +221,10 @@ fn official_template_matrix() {
         }
     }
 
-    assert!(failures.is_empty(), "{} matrix failure(s):\n{}", failures.len(), failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "{} matrix failure(s):\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
 }
