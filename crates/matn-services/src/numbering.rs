@@ -373,13 +373,13 @@ mod tests {
         seed_depot(&conn, 2, true, "APPROVED");
 
         let mut first = opts("2026-03-04");
-        first.requested_num = Some(980);
+        first.requested_num = Some(1);
         let a1 = index_acte(&conn, 1, &first).unwrap();
-        assert_eq!(a1.repertoire, "980/2026");
+        assert_eq!(a1.repertoire, "1/2026");
 
         // Duplicate refused while allow_duplicate is off (office default).
         let mut dup = opts("2026-03-05");
-        dup.requested_num = Some(980);
+        dup.requested_num = Some(1);
         assert!(index_acte(&conn, 2, &dup).is_err());
 
         // Turn the office duplicate policy on: bis variant is assigned.
@@ -392,7 +392,7 @@ mod tests {
         )
         .unwrap();
         let a2 = index_acte(&conn, 2, &dup).unwrap();
-        assert_eq!(a2.num, 980);
+        assert_eq!(a2.num, 1);
         assert_eq!(a2.bis, 1);
         assert_ne!(a2.repertoire, a1.repertoire);
 
