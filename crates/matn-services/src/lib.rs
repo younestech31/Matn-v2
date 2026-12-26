@@ -62,10 +62,10 @@ pub use backup::{
 
 pub use security::{
     activate_license, activation_request, audit_trail, can, create_user, deactivate_license,
-    enable_users, encrypt_existing_pii, encryption_status, export_audit, hash_password,
+    ack_auto_recovery, auto_recovery_code, enable_users, encrypt_existing_pii, encryption_status, export_audit, hash_password,
     health_check, identity_status, idle_lock_minutes, license_status, lock_encryption, locked,
-    login, logout, pii_inventory, require_active_license, require_permission, rotate_passphrase,
-    save_office_identity, set_idle_lock_minutes, setup_encryption, unlock_encryption,
+    login, logout, pii_inventory, remember_auto_vault_passphrase, require_active_license, require_permission, rotate_passphrase,
+    save_office_identity, set_idle_lock_minutes, setup_auto_vault, setup_encryption, unlock_auto_vault, unlock_encryption,
     users_enabled, verify_audit, verify_password, PiiInventory, FROZEN_BUILD,
     LICENSING_ENFORCEMENT_PAUSED,
 };
