@@ -262,10 +262,17 @@ fn pdf_smoke_acte() {
         Ok((pdf, renderer)) => {
             assert_eq!(renderer, "libreoffice");
             assert!(pdf.starts_with(b"%PDF"), "output is not a PDF");
-            assert!(pdf.len() > 4096, "suspiciously small PDF: {} bytes", pdf.len());
+            assert!(
+                pdf.len() > 4096,
+                "suspiciously small PDF: {} bytes",
+                pdf.len()
+            );
         }
         Err(e) => {
-            assert!(!require, "LibreOffice required (MATN_REQUIRE_LIBREOFFICE=1) but conversion failed: {e}");
+            assert!(
+                !require,
+                "LibreOffice required (MATN_REQUIRE_LIBREOFFICE=1) but conversion failed: {e}"
+            );
         }
     }
 }
