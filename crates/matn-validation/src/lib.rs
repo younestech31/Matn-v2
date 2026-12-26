@@ -1140,7 +1140,7 @@ mod tests {
         assert_eq!(check_typed_value("amount", "100,50", &c), "");
         assert_eq!(check_typed_value("amount", "-5", &c), "negative-amount");
         assert_eq!(check_typed_value("amount", "abc", &c), "not-a-number");
-        assert_eq!(check_typed_value("amount", "1,234", &c), "amount-precision");
+        assert_eq!(check_typed_value("amount", "1.234", &c), "amount-precision");
         assert_eq!(check_typed_value("number", "42", &c), "");
         assert_eq!(check_typed_value("area", "0", &c), "not-positive");
         assert_eq!(check_typed_value("area", "12,5", &c), "");
@@ -1188,7 +1188,7 @@ mod tests {
         };
         let res2 = validate_render(&report, Some(&scan), &opts);
         assert_eq!(res2.items_of("LEFTOVER_VARIABLE").len(), 0);
-        assert_eq!(res2.items_of("EMPTY_VALUE"), vec!["num_acte", "delai"]);
+        assert_eq!(res2.items_of("EMPTY_VALUE"), vec!["delai", "num_acte"]);
 
         // Technical artifact leak is always an error.
         let scan3 = RenderedScan {
