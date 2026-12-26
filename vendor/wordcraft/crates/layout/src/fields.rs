@@ -138,6 +138,26 @@ pub(crate) fn reference_link(instr: &str) -> Option<String> {
 
 /// `\* FORMAT` switch value (Arabic, roman, ROMAN, alphabetic, ALPHABETIC, CardText, Ordinal,
 /// ArabicDash, DollarText, Hex…). `{ PAGE \* ArabicDash }` shows "- 31 -".
+/// Matn's additional field switches. They are gated so ordinary WordCraft builds retain
+/// their stock field vocabulary.
+#[cfg(feature = "matn-fields")]
+fn matn_format_switch(instr: &str) -> Option<&str> {
+    let mut words = instr.split_whitespace();
+    while let Some(word) = words.next() {
+        if let Some(rest) = word.strip_prefix("\\*") {
+            let value = if rest.is_empty() { words.next()? } else { rest };
+            let value = value.split('\\').next().unwrap_or(value);
+            if ["MatnCardText", "MatnOrdText", "MatnTafqeet", "MatnDollarText"]
+                .iter()
+                .any(|supported| value.eq_ignore_ascii_case(supported))
+            {
+                return Some(value);
+            }
+        }
+    }
+    None
+}
+
 pub fn format_switch(instr: &str) -> Option<NumFormat> {
     let mut it = instr.split_whitespace();
     while let Some(w) = it.next() {
@@ -151,6 +171,14 @@ pub fn format_switch(instr: &str) -> Option<NumFormat> {
                 "ALPHABETIC" | "Alphabetic" => NumFormat::UpperLetter,
                 "CardText" | "cardtext" => NumFormat::CardinalText,
                 "OrdText" | "ordtext" => NumFormat::OrdinalText,
+                #[cfg(feature = "matn-fields")]
+                v if v.eq_ignore_ascii_case("MatnCardText") => NumFormat::CardinalText,
+                #[cfg(feature = "matn-fields")]
+                v if v.eq_ignore_ascii_case("MatnOrdText") => NumFormat::OrdinalText,
+                #[cfg(feature = "matn-fields")]
+                v if v.eq_ignore_ascii_case("MatnTafqeet") => NumFormat::CardinalText,
+                #[cfg(feature = "matn-fields")]
+                v if v.eq_ignore_ascii_case("MatnDollarText") => NumFormat::DollarText,
                 "Ordinal" | "ordinal" => NumFormat::Ordinal,
                 "Arabic" | "arabic" => NumFormat::Decimal,
                 "ArabicDash" | "arabicdash" | "ARABICDASH" => NumFormat::NumberInDash,
@@ -256,6 +284,27 @@ fn apply_case(text: String, case: CaseSwitch) -> String {
 /// digits (`1CA`). The field's capitalization switches apply after that (`\* CardText \* Caps`
 /// shows "Twenty-one").
 pub fn field_number(instr: &str, fmt: NumFormat, n: u32) -> String {
+    #[cfg(feature = "matn-fields")]
+    if let Some(switch) = matn_format_switch(instr) {
+        let digits = n.to_string();
+        let formatted = match switch.to_ascii_lowercase().as_str() {
+            "matncardtext" => matn_arabic::number_to_words(
+                i64::from(n),
+                matn_arabic::GrammaticalCase::Nom,
+                false,
+            ).ok(),
+            "matnordtext" => matn_arabic::page_ordinal_feminine(i64::from(n)).ok(),
+            "matntafqeet" => matn_arabic::amount_to_words(&digits).ok(),
+            "matndollartext" => matn_arabic::amount_to_words_full(
+                &digits,
+                "دينار جزائري",
+                false,
+                matn_arabic::GrammaticalCase::Nom,
+            ).ok(),
+            _ => None,
+        };
+        return apply_case_switch(instr, formatted.unwrap_or(digits));
+    }
     let text = match fmt {
         NumFormat::CardinalText | NumFormat::OrdinalText | NumFormat::DollarText if n > MAX_TEXT_NUMBER => n.to_string(),
         NumFormat::CardinalText | NumFormat::OrdinalText => fmt.format(n).to_lowercase(),
@@ -264,6 +313,42 @@ pub fn field_number(instr: &str, fmt: NumFormat, n: u32) -> String {
         _ => fmt.format(n),
     };
     apply_case_switch(instr, text)
+}
+
+/// Format a REF field's bookmark value through the same Matn switch implementation used by
+/// numeric fields such as PAGE, NUMPAGES and SECTIONPAGES.
+pub fn matn_reference_value(instr: &str, value: &str) -> Option<String> {
+    #[cfg(feature = "matn-fields")]
+    {
+        let switch = matn_format_switch(instr)?;
+        let formatted = match switch.to_ascii_lowercase().as_str() {
+            "matntafqeet" => matn_arabic::amount_to_words(value).ok()?,
+            "matndollartext" => matn_arabic::amount_to_words_full(
+                value,
+                "دينار جزائري",
+                false,
+                matn_arabic::GrammaticalCase::Nom,
+            ).ok()?,
+            "matncardtext" => {
+                let parsed = matn_arabic::parse_decimal(value).ok()?;
+                if !parsed.is_integral() { return None; }
+                let magnitude = i64::try_from(parsed.int_part).ok()?;
+                let number = if parsed.negative { magnitude.checked_neg()? } else { magnitude };
+                matn_arabic::number_to_words(number, matn_arabic::GrammaticalCase::Nom, false).ok()?
+            }
+            "matnordtext" => {
+                let number = value.trim().parse::<i64>().ok()?;
+                matn_arabic::page_ordinal_feminine(number).ok()?
+            }
+            _ => return None,
+        };
+        Some(apply_case_switch(instr, formatted))
+    }
+    #[cfg(not(feature = "matn-fields"))]
+    {
+        let _ = (instr, value);
+        None
+    }
 }
 
 /// The largest number cardinal, ordinal and dollar text write in words.
@@ -495,6 +580,19 @@ mod tests {
     }
 
     /// Several capitalization switches apply in the order they appear.
+    #[cfg(feature = "matn-fields")]
+    #[test]
+    fn matn_arabic_formats_share_the_word_field_switch_pipeline() {
+        let ctx = FieldCtx { page: 3, pages: 5, section_pages: 2, ..Default::default() };
+        assert_eq!(field_text(r"PAGE \* MatnOrdText", "", &ctx).0, "الثالثة");
+        assert_eq!(field_text(r"NUMPAGES \* MatnCardText", "", &ctx).0, "خمسة");
+        assert_eq!(field_text(r"SECTIONPAGES \* MatnCardText", "", &ctx).0, "اثنان");
+        assert_eq!(
+            matn_reference_value(r"REF Price \* MatnTafqeet", "5888.64").as_deref(),
+            matn_arabic::amount_to_words("5888.64").ok().as_deref()
+        );
+    }
+
     #[test]
     fn capitalization_switches_apply_in_order() {
         let ctx = FieldCtx { title: "WEEKLY REPORT".into(), ..Default::default() };

@@ -13,13 +13,12 @@ workspace = true
 # ever makes receipt classification fail closed. Never enable this for a production build; the
 # UI's dev-dependencies enable it for its tests.
 test-support = []
-matn-fields = ["dep:matn-arabic"]
+matn-fields = ["wordcraft-layout/matn-fields"]
 
 [dependencies]
 craft-mime.workspace = true
 craft-keymap.workspace = true
 craft-codepage.workspace = true
-matn-arabic = { path = "../../../../crates/matn-arabic", optional = true }
 wordcraft-geom = { workspace = true, features = ["image"] }
 wordcraft-doc = { workspace = true }
 wordcraft-fonts = { workspace = true }

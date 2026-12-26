@@ -285,15 +285,11 @@ fn styleref_results(doc: &wordcraft_doc::Document) -> Vec<FieldResult> {
     out
 }
 
-/// Format a REF result through Word's ordinary field pipeline. Matn's switch is enabled only in
-/// the Matn desktop build; the bookmark continues to hold the raw source value.
+/// REF fields obtain their source from the bookmark and delegate the display switch to WordCraft
+/// layout, sharing Matn's field formatter with PAGE/NUMPAGES/SECTIONPAGES.
 fn reference_result(instr: &str, value: String) -> String {
-    #[cfg(feature = "matn-fields")]
-    if FieldCode::parse(instr).arg('*').is_some_and(|format| format.eq_ignore_ascii_case("MatnTafqeet")) {
-        return matn_arabic::amount_to_words(&value)
-            .unwrap_or_else(|_| "خطأ: مبلغ غير صالح".to_string());
-    }
-    text_result(instr, value)
+    wordcraft_layout::fields::matn_reference_value(instr, &value)
+        .unwrap_or_else(|| text_result(instr, value))
 }
 
 /// What Word prints for a `REF` to a bookmark the document doesn't have.

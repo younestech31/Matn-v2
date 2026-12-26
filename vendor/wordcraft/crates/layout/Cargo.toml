@@ -8,7 +8,12 @@ description = "WordCraft layout: shaping, line breaking, tabs, lists, tables, pa
 [lints]
 workspace = true
 
+[features]
+default = []
+matn-fields = ["dep:matn-arabic"]
+
 [dependencies]
+matn-arabic = { path = "../../../../crates/matn-arabic", optional = true }
 wordcraft-geom = { workspace = true, features = ["image"] }
 wordcraft-doc = { workspace = true }
 wordcraft-fonts = { workspace = true }
