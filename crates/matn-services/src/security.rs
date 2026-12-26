@@ -4,22 +4,16 @@
 //! status/inventory, office identity, users/RBAC surface, audit
 //! export, declared limits, and the licensing gate wrappers.
 //!
-//! Deviations forced by pending ports (documented, behavior when
-//! they land must replace these):
-//! * OS-secret storage is ported in matn-storage::system_secrets; auto-vault
-//!   lifecycle helpers use it without writing recovery secrets to SQLite.
-//! * `licensing.py` is not ported yet: enforcement is paused
-//!   (`LICENSING_ENFORCEMENT_PAUSED = true`, as in the reference
-//!   build), so `require_active_license` returns the paused verdict;
-//!   activate/deactivate/activation-request fail cleanly until the
-//!   LicenseManager port lands.
-//! * Audit sealing is centralized in storage
-//!   (`append_with_vault` / `append_with_keyring`): every service
-//!   writes through those paths, so details are sealed whenever
-//!   the vault/keyring is unlocked and blanked under locked rules.
-//! * `FROZEN_BUILD` is a build flag here (false in dev), mirroring
-//!   `licensing.is_frozen_build()`; the shipped single-user build
-//!   sets it true, which disables users/RBAC entirely.
+//! Security boundaries:
+//! * OS-secret storage is implemented in `matn-storage::system_secrets`;
+//!   automatic-vault helpers fail closed when the platform store is unavailable.
+//! * Offline Ed25519 licensing is implemented in `licensing.rs`. Enforcement
+//!   deliberately remains paused for the current development/trial build.
+//! * Audit sealing is centralized in storage (`append_with_vault` /
+//!   `append_with_keyring`); the stored representation is hashed so the
+//!   chain remains verifiable while the vault is locked.
+//! * `FROZEN_BUILD` is enabled by the package's `frozen` feature; the final
+//!   single-user distribution must build with that feature enabled.
 
 use matn_domain::lifecycle::Actor;
 use matn_storage::audit::{
@@ -363,8 +357,12 @@ pub fn setup_auto_vault(
     conn: &Connection,
     keyring: &mut Keyring,
     plain_vault: &Vault,
+    office_is_new: bool,
     actor: &str,
 ) -> Result<Vault> {
+    if !office_is_new {
+        return Err(msg("إعداد الخزنة التلقائية متاح عند إنشاء مكتب جديد فقط"));
+    }
     if keyring.configured(conn)? {
         return Err(msg("التشفير مفعّل مسبقًا — لا يمكن إعداد الخزنة التلقائية"));
     }
