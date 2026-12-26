@@ -6,6 +6,8 @@
 //! 32-character lowercase hexadecimal value stored separately in SQLite.
 
 use std::fmt;
+use std::process::{Child, Output};
+use std::time::{Duration, Instant};
 
 const SERVICE: &str = "matn-auto-vault-v1";
 const MAX_SECRET_BYTES: usize = 4096;
@@ -29,6 +31,32 @@ impl fmt::Display for SecretStoreError {
 impl std::error::Error for SecretStoreError {}
 
 pub type SecretResult<T> = std::result::Result<T, SecretStoreError>;
+
+fn wait_with_timeout(mut child: Child, operation: &str) -> SecretResult<Output> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => {
+                return child
+                    .wait_with_output()
+                    .map_err(|_| SecretStoreError::new(operation));
+            }
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(SecretStoreError::new(operation));
+            }
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(SecretStoreError::new(operation));
+            }
+        }
+    }
+}
 
 fn validate_account(account: &str) -> SecretResult<()> {
     if account.len() != 32
@@ -176,9 +204,10 @@ mod linux_backend {
                 .map_err(|_| SecretStoreError::new("تعذّر إرسال السر إلى مخزن النظام"))?;
         }
 
-        let output = child
-            .wait_with_output()
-            .map_err(|_| SecretStoreError::new("تعذّر انتظار مخزن أسرار النظام"))?;
+        let output = super::wait_with_timeout(
+            child,
+            "انتهت مهلة الاتصال بمخزن أسرار النظام",
+        )?;
         if !output.status.success() {
             return Err(SecretStoreError::new("تعذّر استخدام مخزن أسرار النظام"));
         }
@@ -252,9 +281,7 @@ mod macos_backend {
             .map_err(|_| SecretStoreError::new("تعذّر إرسال الطلب إلى Keychain"))?;
         drop(stdin);
 
-        let output = child
-            .wait_with_output()
-            .map_err(|_| SecretStoreError::new("تعذّر انتظار Keychain"))?;
+        let output = super::wait_with_timeout(child, "انتهت مهلة الاتصال بـ Keychain")?;
         if !output.status.success() {
             return Err(SecretStoreError::new("تعذّر استخدام مخزن أسرار macOS"));
         }
@@ -414,6 +441,14 @@ mod windows_backend {
         if ok == 0 {
             return Err(SecretStoreError::new("تعذّر تشفير مفتاح المكتب عبر DPAPI"));
         }
+        if output.data.is_null() || output.size == 0 {
+            if !output.data.is_null() {
+                unsafe {
+                    LocalFree(output.data.cast());
+                }
+            }
+            return Err(SecretStoreError::new("استجابة DPAPI المشفّرة فارغة"));
+        }
         let sealed = unsafe { slice::from_raw_parts(output.data, output.size as usize).to_vec() };
         unsafe {
             if !output.data.is_null() {
@@ -458,6 +493,17 @@ mod windows_backend {
         };
         if ok == 0 {
             return Err(SecretStoreError::new("تعذّر فك مفتاح المكتب عبر DPAPI"));
+        }
+        if output.data.is_null() || output.size == 0 {
+            unsafe {
+                if !output.data.is_null() {
+                    LocalFree(output.data.cast());
+                }
+                if !description.is_null() {
+                    LocalFree(description.cast());
+                }
+            }
+            return Err(SecretStoreError::new("استجابة DPAPI المفكوكة فارغة"));
         }
         let plain = unsafe { slice::from_raw_parts(output.data, output.size as usize).to_vec() };
         unsafe {
