@@ -161,7 +161,7 @@ jobs:
             pdftoppm -png -r 110 "$pdf" "$original_preview/$key"
             pages="$(pdfinfo "$pdf" | awk -F: '/^Pages:/{gsub(/^ +/, "", $2); print $2}')"
             fonts="$(pdffonts "$pdf" | awk 'NR > 2 && NF >= 7 { n++; if ($4 != "yes") bad++ } END { printf "%d/%d embedded", n-bad, n; if (n == 0 || bad > 0) exit 1 }')"
-            printf '%s | pages=%s | fonts=%s\\n' "$key" "$pages" "$fonts" | tee -a "$report"
+            printf '%s | pages=%s | fonts=%s\n' "$key" "$pages" "$fonts" | tee -a "$report"
             count=$((count + 1))
           done
           test "$count" -eq 17
