@@ -1536,8 +1536,13 @@ pub fn activation_request(conn: &Connection, office_name: &str) -> Result<JsonVa
     } else {
         office.name_fr.clone()
     };
-    crate::licensing::build_activation_request(&name, env!("CARGO_PKG_VERSION"), None, FROZEN_BUILD)
-        .map_err(msg)
+    crate::licensing::build_activation_request(
+        &name,
+        crate::licensing::DEFAULT_APP_VERSION,
+        None,
+        FROZEN_BUILD,
+    )
+    .map_err(msg)
 }
 
 // ---------------------------------------------------------------------------
