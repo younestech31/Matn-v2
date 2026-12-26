@@ -129,6 +129,7 @@ mod tests {
     fn seed_acte(
         conn: &Connection,
         id: i64,
+        depot_id: i64,
         num: i64,
         year: i64,
         act_date: &str,
@@ -140,8 +141,8 @@ mod tests {
         conn.execute(
             "INSERT INTO acte(id, depot_id, num, year, act_date, type_acte_id, repertoire, bis, state, \
              created_at, chain_prev, chain_hash, chain_seq) \
-             VALUES(?1, 1, ?2, ?3, ?4, 1, ?5, 0, 'INDEXED', '2026-03-04T00:00:00Z', ?6, ?7, ?8)",
-            params![id, num, year, act_date, repertoire, prev, hash, seq],
+             VALUES(?1, ?2, ?3, ?4, ?5, 1, ?6, 0, 'INDEXED', '2026-03-04T00:00:00Z', ?7, ?8, ?9)",
+            params![id, depot_id, num, year, act_date, repertoire, prev, hash, seq],
         )
         .unwrap();
     }
@@ -157,6 +158,12 @@ mod tests {
             [],
         )
         .unwrap();
+        conn.execute(
+            "INSERT INTO depot(id, ref_no, year, received_at, party1, party2, state, created_at, is_approved) \
+             VALUES(2, 2, 2026, '2026-03-01', '', '', 'APPROVED', '2026-03-01T00:00:00Z', 1)",
+            [],
+        )
+        .unwrap();
 
         let (seq1, prev1, hash1) =
             seal_acte(&conn, 2026, 980, 0, "2026-03-04", "980/2026").unwrap();
@@ -169,6 +176,7 @@ mod tests {
         );
         seed_acte(
             &conn,
+            1,
             1,
             980,
             2026,
@@ -186,6 +194,7 @@ mod tests {
         assert_eq!(prev2, hash1);
         seed_acte(
             &conn,
+            2,
             2,
             7,
             2025,
