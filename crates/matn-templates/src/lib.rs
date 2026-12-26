@@ -537,6 +537,7 @@ mod tests {
         let mut present: BTreeMap<String, Vec<u8>> = BTreeMap::new();
         manifest.insert("acte".into(), row("acte", ACTE_BYTES));
         present.insert("acte.docx".into(), ACTE_BYTES.to_vec());
+        manifest.insert("boal".into(), row("boal", BOAL_BYTES));
         manifest.insert("ghost".into(), row("ghost", BOAL_BYTES));
 
         let check = check_library(&manifest, &present, &[]);
