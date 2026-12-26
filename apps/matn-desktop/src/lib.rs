@@ -99,7 +99,7 @@ impl MatnHost {
         }
         let tag = format!("matn.variable.amount.{key}");
         let bookmark = Self::next_bookmark(session)?;
-        let field_instr = format!("REF {bookmark} \\* MatnTafqeet");
+        let field_instr = format!("REF {bookmark} \\* DollarText");
         session.run(
             "developer.richText",
             &json!({

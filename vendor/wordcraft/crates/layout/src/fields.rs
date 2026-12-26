@@ -147,9 +147,12 @@ fn matn_format_switch(instr: &str) -> Option<&str> {
         if let Some(rest) = word.strip_prefix("\\*") {
             let value = if rest.is_empty() { words.next()? } else { rest };
             let value = value.split('\\').next().unwrap_or(value);
-            if ["MatnCardText", "MatnOrdText", "MatnTafqeet", "MatnDollarText"]
-                .iter()
-                .any(|supported| value.eq_ignore_ascii_case(supported))
+            if [
+                "CardText", "OrdText", "DollarText",
+                "MatnCardText", "MatnOrdText", "MatnTafqeet", "MatnDollarText",
+            ]
+            .iter()
+            .any(|supported| value.eq_ignore_ascii_case(supported))
             {
                 return Some(value);
             }
@@ -288,14 +291,13 @@ pub fn field_number(instr: &str, fmt: NumFormat, n: u32) -> String {
     if let Some(switch) = matn_format_switch(instr) {
         let digits = n.to_string();
         let formatted = match switch.to_ascii_lowercase().as_str() {
-            "matncardtext" => matn_arabic::number_to_words(
+            "cardtext" | "matncardtext" => matn_arabic::number_to_words(
                 i64::from(n),
                 matn_arabic::GrammaticalCase::Nom,
                 false,
             ).ok(),
-            "matnordtext" => matn_arabic::page_ordinal_feminine(i64::from(n)).ok(),
-            "matntafqeet" => matn_arabic::amount_to_words(&digits).ok(),
-            "matndollartext" => matn_arabic::amount_to_words_full(
+            "ordtext" | "matnordtext" => matn_arabic::page_ordinal_feminine(i64::from(n)).ok(),
+            "dollartext" | "matntafqeet" | "matndollartext" => matn_arabic::amount_to_words_full(
                 &digits,
                 "دينار جزائري",
                 false,
@@ -322,21 +324,20 @@ pub fn matn_reference_value(instr: &str, value: &str) -> Option<String> {
     {
         let switch = matn_format_switch(instr)?;
         let formatted = match switch.to_ascii_lowercase().as_str() {
-            "matntafqeet" => matn_arabic::amount_to_words(value).ok()?,
-            "matndollartext" => matn_arabic::amount_to_words_full(
+            "dollartext" | "matntafqeet" | "matndollartext" => matn_arabic::amount_to_words_full(
                 value,
                 "دينار جزائري",
                 false,
                 matn_arabic::GrammaticalCase::Nom,
             ).ok()?,
-            "matncardtext" => {
+            "cardtext" | "matncardtext" => {
                 let parsed = matn_arabic::parse_decimal(value).ok()?;
                 if !parsed.is_integral() { return None; }
                 let magnitude = i64::try_from(parsed.int_part).ok()?;
                 let number = if parsed.negative { magnitude.checked_neg()? } else { magnitude };
                 matn_arabic::number_to_words(number, matn_arabic::GrammaticalCase::Nom, false).ok()?
             }
-            "matnordtext" => {
+            "ordtext" | "matnordtext" => {
                 let number = value.trim().parse::<i64>().ok()?;
                 matn_arabic::page_ordinal_feminine(number).ok()?
             }
@@ -584,12 +585,17 @@ mod tests {
     #[test]
     fn matn_arabic_formats_share_the_word_field_switch_pipeline() {
         let ctx = FieldCtx { page: 3, pages: 5, section_pages: 2, ..Default::default() };
-        assert_eq!(field_text(r"PAGE \* MatnOrdText", "", &ctx).0, "الثالثة");
-        assert_eq!(field_text(r"NUMPAGES \* MatnCardText", "", &ctx).0, "خمسة");
-        assert_eq!(field_text(r"SECTIONPAGES \* MatnCardText", "", &ctx).0, "اثنان");
+        assert_eq!(field_text(r"PAGE \* OrdText", "", &ctx).0, "الثالثة");
+        assert_eq!(field_text(r"NUMPAGES \* CardText", "", &ctx).0, "خمسة");
+        assert_eq!(field_text(r"SECTIONPAGES \* CardText", "", &ctx).0, "اثنان");
         assert_eq!(
-            matn_reference_value(r"REF Price \* MatnTafqeet", "5888.64").as_deref(),
-            matn_arabic::amount_to_words("5888.64").ok().as_deref()
+            matn_reference_value(r"REF Price \* DollarText", "5888.64").as_deref(),
+            matn_arabic::amount_to_words_full(
+                "5888.64",
+                "دينار جزائري",
+                false,
+                matn_arabic::GrammaticalCase::Nom,
+            ).ok().as_deref()
         );
     }
 

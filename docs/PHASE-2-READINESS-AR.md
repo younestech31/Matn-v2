@@ -109,7 +109,7 @@
 `matn.document.freeze`، و`matn.panel.toggle`. اختبارات CI تغطي الإدراج ضمن
 التراجع، الفشل المحض عند مبلغ غير صالح، حارس التجميد وفتح اللوحة وإغلاقها.
 حماية القراءة فقط أصبحت داخل نموذج مستند WordCraft. مبدّلات
-`MatnCardText` و`MatnOrdText` و`MatnTafqeet` و`MatnDollarText` تمر عبر
+`CardText` و`OrdText` و`DollarText` تمر عبر
 المبدّل المشترك في `wordcraft-layout::fields` لحقول REF والصفحات والأعداد،
 دون تغيير سلوك WordCraft القياسي عندما لا تكون ميزة مَتْن مفعّلة. ما يزال ختم
 الاعتماد وربطه بسجل العقد الدائم وبصمة DOCX المحمي مفتوحًا.
