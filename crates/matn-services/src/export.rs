@@ -628,7 +628,7 @@ mod tests {
     use crate::approval::{approve, compute_draft_fingerprint};
     use crate::numbering::{index_acte, IndexOptions};
     use matn_storage::open_memory;
-    use matn_storage::repos::{depots, drafts, misc, persons};
+    use matn_storage::repos::{actes, depots, drafts, misc, persons};
     use std::path::{Path, PathBuf};
 
     fn setup(tag: &str) -> (Connection, Vault, PathBuf) {
@@ -763,6 +763,14 @@ mod tests {
                 months: 0,
                 actor: "local".to_string(),
             },
+        )
+        .unwrap();
+
+        let acte = actes::by_depot(conn, depot_id).unwrap().unwrap();
+        conn.execute(
+            "INSERT INTO integration_ref(acte_id, kind, ref_no, ref_date, office_name, tax, note, created_at) \
+             VALUES(?1, 'registration', 'R-2026-1', '2026-03-07', 'مصلحة التسجيل', 0, '', '2026-03-07T00:00:00Z')",
+            rusqlite::params![acte.id],
         )
         .unwrap();
         depot_id
