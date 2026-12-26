@@ -1912,6 +1912,30 @@ mod tests {
     }
 
     #[test]
+    fn paused_license_gate_preserves_trial_access() {
+        let root = tempdir("license-paused");
+        let gate = require_active_license(
+            "تصدير الوثائق الرسمية",
+            &root,
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            gate.get("enforced").and_then(JsonValue::as_bool),
+            Some(false)
+        );
+        assert_eq!(
+            gate.get("enforcement_paused").and_then(JsonValue::as_bool),
+            Some(true)
+        );
+        assert_eq!(
+            gate.get("licensed").and_then(JsonValue::as_bool),
+            Some(true)
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn auto_vault_setup_refuses_existing_offices_before_touching_os_store() {
         let conn = matn_storage::open_memory().unwrap();
         let root = tempdir("auto-vault-existing");
