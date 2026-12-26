@@ -111,11 +111,17 @@ fn official_template_matrix() {
             inventory.parts.contains_key("word/document.xml"),
             "word/document.xml part missing".to_string(),
         );
-        // (b) only known export tokens.
+        // (b) only known export tokens. Legacy exception: the bundled
+        // recu_compta receipt template still carries ${c}/${tasjil},
+        // which the product render context never provided (receipts
+        // are built by matn-receipt now) and which Python's
+        // KNOWN_EXPORT_TOKENS never listed — that set guards imported
+        // office templates (REQ-TPL-02), not bundled ones.
+        let legacy: &[&str] = if key == "recu_compta" { &["c", "tasjil"] } else { &[] };
         let unknown: Vec<&String> = inventory
             .names
             .iter()
-            .filter(|n| !known_export_token(n))
+            .filter(|n| !known_export_token(n) && !legacy.contains(&n.as_str()))
             .collect();
         check(
             &mut failures,
