@@ -117,7 +117,11 @@ fn official_template_matrix() {
         // are built by matn-receipt now) and which Python's
         // KNOWN_EXPORT_TOKENS never listed — that set guards imported
         // office templates (REQ-TPL-02), not bundled ones.
-        let legacy: &[&str] = if key == "recu_compta" { &["c", "tasjil"] } else { &[] };
+        let legacy: &[&str] = if key == "recu_compta" {
+            &["c", "tasjil"]
+        } else {
+            &[]
+        };
         let unknown: Vec<&String> = inventory
             .names
             .iter()
