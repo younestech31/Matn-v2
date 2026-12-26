@@ -22,7 +22,7 @@ path = "../../vendor/wordcraft/apps/wordcraft/src/main.rs"
 
 [dependencies]
 wordcraft-doc = { path = "../../vendor/wordcraft/crates/doc" }
-wordcraft-engine = { path = "../../vendor/wordcraft/crates/engine" }
+wordcraft-engine = { path = "../../vendor/wordcraft/crates/engine", features = ["matn-fields"] }
 wordcraft-proof = { package = "craft-proof", path = "../../vendor/craft-libs/crates/proof", version = "=0.1.0" }
 wordcraft-fonts = { path = "../../vendor/wordcraft/crates/fonts" }
 wordcraft-ui-egui = { path = "../../vendor/wordcraft/crates/ui-egui" }

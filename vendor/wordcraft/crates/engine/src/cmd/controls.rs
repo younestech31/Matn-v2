@@ -22,7 +22,7 @@ const LOC: &str = "Developer › Controls";
 pub const PLACEHOLDER_STYLE: &str = "PlaceholderText";
 
 pub fn specs() -> Vec<CommandSpec> {
-    const INSERT: &str = r#"{"title"?: string, "tag"?: string}"#;
+    const INSERT: &str = r#"{"title"?: string, "tag"?: string, "value"?: string, "bookmark"?: string, "fieldInstr"?: string, "fieldResult"?: string, "fieldSeparator"?: string}"#;
     const LIST: &str = r#"{"title"?: string, "tag"?: string, "items"?: [string | {"display": string, "value"?: string}]}"#;
     vec![
         CommandSpec::new("developer.richText", "Rich Text Content Control", LOC, |s, v| insert(s, v, ControlKind::RichText)).params(INSERT),
@@ -458,6 +458,40 @@ fn insert(s: &mut Session, v: &Value, kind: ControlKind) -> CmdResult {
     if a.story != b.story || s.doc.para_at(&a).is_none() || s.doc.para_at(&b).is_none() {
         return Err(CmdError::Failed("no paragraph at the selection".into()));
     }
+
+    let initial_value = short(v, "value");
+    if initial_value.is_some()
+        && (!matches!(&ctl.kind, ControlKind::RichText | ControlKind::Text { .. }) || a != b)
+    {
+        return Err(CmdError::Params("an initial value requires a text content control at a collapsed caret".into()));
+    }
+
+    let linked_field = match (short(v, "bookmark"), short(v, "fieldInstr"), short(v, "fieldResult")) {
+        (None, None, None) if p::str(v, "fieldSeparator").is_none() => None,
+        (Some(bookmark), Some(instr), Some(result)) => {
+            if initial_value.is_none()
+                || !matches!(&ctl.kind, ControlKind::RichText | ControlKind::Text { .. })
+                || a != b
+                || a.story != StoryRef::Body
+            {
+                return Err(CmdError::Params("a linked REF field requires an initial text-control value at a body caret".into()));
+            }
+            if !super::insert::bookmark_name_ok(&bookmark)
+                || s.doc.bookmarks().iter().any(|(name, _)| name == &bookmark)
+            {
+                return Err(CmdError::Params("the linked-field bookmark is invalid or already in use".into()));
+            }
+            let words: Vec<&str> = instr.split_whitespace().collect();
+            if words.first().is_none_or(|name| !name.eq_ignore_ascii_case("REF"))
+                || !words.iter().skip(1).any(|part| *part == bookmark)
+                || result.is_empty()
+            {
+                return Err(CmdError::Params("the linked field must be a REF to its bookmark with a non-empty result".into()));
+            }
+            Some((bookmark, instr, result, short(v, "fieldSeparator").unwrap_or_default()))
+        }
+        _ => return Err(CmdError::Params("bookmark, fieldInstr and fieldResult must be supplied together".into())),
+    };
     if s.doc.control_at(&a).is_some_and(|r| !r.control.lock.can_edit()) {
         return Err(locked(s, CANT_EDIT));
     }
@@ -489,16 +523,36 @@ fn insert(s: &mut Session, v: &Value, kind: ControlKind) -> CmdResult {
             *full_date = format!("{y:04}-{m:02}-{d:02}T00:00:00Z");
             (format_date_value(format, y, m, d), base.clone())
         }
+        _ if initial_value.is_some() => {
+            ctl.showing_placeholder = false;
+            (initial_value.clone().unwrap_or_default(), base.clone())
+        }
         _ => {
             ctl.showing_placeholder = true;
             let t = ctl.placeholder_shown().to_string();
             (t, placeholder_props(s, &base))
         }
     };
+    let has_linked_field = linked_field.is_some();
     let after_start = s.doc.insert_object(&at, InlineObject::ControlStart { control: Box::new(ctl) }, &base)?;
-    let end = s.doc.insert_text(&after_start, &text, &props)?;
-    s.doc.insert_object(&end, InlineObject::ControlEnd, &base)?;
-    s.sel = Selection::caret(after_start);
+    let mut cursor = after_start.clone();
+    if let Some((bookmark, instr, result, separator)) = linked_field {
+        cursor = s.doc.insert_object(&cursor, InlineObject::BookmarkStart { name: bookmark.clone() }, &base)?;
+        cursor = s.doc.insert_text(&cursor, &text, &props)?;
+        cursor = s.doc.insert_object(&cursor, InlineObject::BookmarkEnd { name: bookmark }, &base)?;
+        if !separator.is_empty() {
+            cursor = s.doc.insert_text(&cursor, &separator, &base)?;
+        }
+        cursor = s.doc.insert_object(
+            &cursor,
+            InlineObject::Field { instr, result, locked: false, dirty: false, code: false, form: String::new() },
+            &base,
+        )?;
+    } else {
+        cursor = s.doc.insert_text(&cursor, &text, &props)?;
+    }
+    let after_control = s.doc.insert_object(&cursor, InlineObject::ControlEnd, &base)?;
+    s.sel = Selection::caret(if has_linked_field { after_control } else { after_start });
     s.goal_x = None;
     sel_result(s)
 }

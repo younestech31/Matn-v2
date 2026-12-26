@@ -33,48 +33,16 @@ pub const MATN_COMMANDS: &[&str] = &[
 #[derive(Debug, Clone)]
 pub struct MatnContext {
     profile_dir: PathBuf,
-    frozen: bool,
 }
 
 impl MatnContext {
     pub fn new(profile_dir: PathBuf) -> Self {
-        Self { profile_dir, frozen: false }
+        Self { profile_dir }
     }
 
     pub fn profile_dir(&self) -> &Path {
         &self.profile_dir
     }
-
-    pub fn is_frozen(&self) -> bool {
-        self.frozen
-    }
-}
-
-/// Whether `id` may run while the document is frozen. Navigation,
-/// selection, view changes, reading/review queries, saving and
-/// exporting do not alter the approved content; everything else is
-/// denied by default until the lifecycle binding (Phase 4) replaces
-/// this allow-list with the acta's real rules.
-fn frozen_allows(id: &str) -> bool {
-    id.starts_with("caret.")
-        || id.starts_with("select.")
-        || id.starts_with("view.")
-        || id.starts_with("ui.")
-        || matches!(
-            id,
-            "file.info"
-                | "file.save"
-                | "file.saveAs"
-                | "file.exportPdf"
-                | "file.exportPng"
-                | "file.print"
-                | "review.wordCount"
-                | "review.spelling"
-                | "review.issues"
-                | "review.suggestions"
-                | "review.thesaurus"
-                | "matn.context.info"
-        )
 }
 
 /// Matn's [`AppExtension`] implementation, installed by the desktop
@@ -100,14 +68,51 @@ impl MatnHost {
         &self.context
     }
 
-    fn insert_tafqeet(session: &mut Session, amount: &str) -> Result<String, String> {
-        // Compute first: invalid input cannot change the live document.
+    fn next_bookmark(session: &Session) -> Result<String, String> {
+        let existing: std::collections::HashSet<String> =
+            session.doc.bookmarks().into_iter().map(|(name, _)| name).collect();
+        (1u32..=99_999)
+            .map(|n| format!("MatnAmount{n}"))
+            .find(|name| !existing.contains(name))
+            .ok_or_else(|| "تعذّر إنشاء اسم إشارة مرجعية فريد للمبلغ".to_string())
+    }
+
+    fn insert_tafqeet(session: &mut Session, amount: &str, key: &str) -> Result<Value, String> {
+        if session.sel.focus.story != wordcraft_doc::StoryRef::Body {
+            return Err("أدرج حقل المبلغ في متن العقد، وليس في الرأس أو التذييل".into());
+        }
+        if !session.sel.is_collapsed() {
+            return Err("ضع المؤشر في موضع الإدراج دون تحديد نص".into());
+        }
+        if session.doc.control_at(&session.sel.focus).is_some() {
+            return Err("لا يمكن إنشاء متغير مبلغ داخل عنصر تحكم آخر".into());
+        }
+        let amount = amount.trim();
         let words = matn_arabic::amount_to_words(amount)
             .map_err(|e| format!("تفقيط غير صالح: {e}"))?;
-        session
-            .run("text.insert", &json!({ "text": words }))
-            .map_err(|e| e.to_string())?;
-        Ok(words)
+        let key: String = key.chars()
+            .filter(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.'))
+            .take(48)
+            .collect();
+        if key.is_empty() {
+            return Err("مفتاح المتغير غير صالح".into());
+        }
+        let tag = format!("matn.variable.amount.{key}");
+        let bookmark = Self::next_bookmark(session)?;
+        let field_instr = format!("REF {bookmark} \\* MatnTafqeet");
+        session.run(
+            "developer.richText",
+            &json!({
+                "title": "المبلغ",
+                "tag": tag,
+                "value": amount,
+                "bookmark": bookmark,
+                "fieldInstr": field_instr,
+                "fieldResult": words,
+                "fieldSeparator": " — ",
+            }),
+        ).map_err(|e| e.to_string())?;
+        Ok(json!({ "amount": amount, "words": words, "tag": tag, "bookmark": bookmark, "field": field_instr }))
     }
 }
 
@@ -116,19 +121,13 @@ impl AppExtension for MatnHost {
         id.starts_with("matn.")
     }
 
-    fn guard(&self, _session: &Session, id: &str, _params: &Value) -> Result<(), String> {
-        if self.context.frozen && !frozen_allows(id) {
-            return Err(format!("المستند مجمّد (ختم الاعتماد): الأمر «{id}» يغيّر المحتوى وهو ممنوع"));
-        }
-        Ok(())
-    }
-
     fn run(&mut self, session: &mut Session, id: &str, params: &Value) -> Result<Value, String> {
         match id {
             "matn.context.info" => Ok(json!({
                 "app": "matn",
                 "profileDir": self.context.profile_dir.to_string_lossy(),
-                "frozen": self.context.frozen,
+                "frozen": session.doc.settings.protection.as_deref().is_some_and(|mode| mode != "none"),
+                "protection": session.doc.settings.protection,
                 "commands": MATN_COMMANDS,
             })),
             "matn.document.freeze" => {
@@ -136,24 +135,32 @@ impl AppExtension for MatnHost {
                     .get("frozen")
                     .and_then(Value::as_bool)
                     .ok_or_else(|| "المعامل frozen مطلوب (true/false)".to_string())?;
-                self.context.frozen = frozen;
-                Ok(json!({ "frozen": frozen }))
+                let currently_frozen = session.doc.settings.protection.as_deref().is_some_and(|mode| mode != "none");
+                if frozen == currently_frozen {
+                    return Ok(json!({ "frozen": currently_frozen, "protection": session.doc.settings.protection }));
+                }
+                let result = if frozen {
+                    session.run("review.restrict", &json!({ "mode": "readOnly" }))
+                } else {
+                    session.run("review.restrict", &json!({ "stop": true }))
+                }.map_err(|e| e.to_string())?;
+                Ok(json!({
+                    "frozen": session.doc.settings.protection.as_deref().is_some_and(|mode| mode != "none"),
+                    "protection": result.get("protection").cloned().unwrap_or(Value::Null),
+                }))
             }
             "matn.panel.toggle" => {
                 self.panel_open = !self.panel_open;
                 Ok(json!({ "open": self.panel_open }))
             }
             "matn.number.tafqeet" => {
-                if self.context.frozen {
-                    return Err("المستند مجمّد (ختم الاعتماد): لا يمكن إدراج التفقيط".to_string());
-                }
                 let amount = match params.get("amount") {
                     Some(Value::String(s)) => s.clone(),
                     Some(Value::Number(n)) => n.to_string(),
                     _ => return Err("المعامل amount مطلوب (نص أو عدد)".to_string()),
                 };
-                let words = Self::insert_tafqeet(session, &amount)?;
-                Ok(json!({ "amount": amount, "inserted": words }))
+                let key = params.get("key").and_then(Value::as_str).unwrap_or("amount");
+                Self::insert_tafqeet(session, &amount, key)
             }
             _ => Err(format!("أمر مَتْن غير معروف: {id}")),
         }
@@ -187,7 +194,7 @@ impl AppExtension for MatnHost {
             ui.separator();
 
             ui.heading("التفقيط");
-            ui.label("أدخل المبلغ ثم أدرجه عند موضع المؤشر.");
+            ui.label("يُخزّن الرقم داخل عنصر تحكم Word، وتُعرض الكلمات بحقل REF قابل للتحديث.");
             ui.add(
                 egui::TextEdit::singleline(&mut self.amount_input)
                     .hint_text("مثال: 5888.64")
@@ -195,8 +202,8 @@ impl AppExtension for MatnHost {
             );
             if ui.button("إدراج التفقيط عند المؤشر").clicked() {
                 let amount = self.amount_input.trim().to_string();
-                self.panel_notice = Some(match Self::insert_tafqeet(session, &amount) {
-                    Ok(words) => format!("تم إدراج: {words}"),
+                self.panel_notice = Some(match Self::insert_tafqeet(session, &amount, "amount") {
+                    Ok(result) => format!("أُنشئ متغير المبلغ {} مع حقل تفقيط مرتبط.", result["tag"].as_str().unwrap_or("")),
                     Err(error) => error,
                 });
             }
@@ -250,13 +257,57 @@ mod tests {
     }
 
     #[test]
-    fn tafqeet_insert_enters_undo_history() {
+    fn tafqeet_is_stored_as_a_word_control_with_a_linked_ref_field() {
         let mut s = session();
         let mut h = host();
-        let r = h.run(&mut s, "matn.number.tafqeet", &json!({ "amount": "5888.64" })).unwrap();
-        assert_eq!(r["inserted"], json!(matn_arabic::amount_to_words("5888.64").unwrap()));
-        // The insertion went through Session::run, so the engine can undo it.
+        let result = h.run(&mut s, "matn.number.tafqeet", &json!({ "amount": "5888.64", "key": "price" })).unwrap();
+        let words = matn_arabic::amount_to_words("5888.64").unwrap();
+        assert_eq!(result["words"], json!(words));
+        assert_eq!(result["tag"], json!("matn.variable.amount.price"));
+        let control = s.doc.control_ranges(wordcraft_doc::StoryRef::Body).into_iter()
+            .find(|range| range.control.tag == "matn.variable.amount.price")
+            .expect("Matn amount is a real content control");
+        assert!(!control.control.showing_placeholder);
+        assert_eq!(s.doc.control_text(&control), format!("5888.64 — {words}"));
+        let bookmark = result["bookmark"].as_str().unwrap();
+        assert!(s.doc.bookmarks().iter().any(|(name, _)| name == bookmark));
+        let field_instr = result["field"].as_str().unwrap();
+        let has_field = s.doc.para_paths(wordcraft_doc::StoryRef::Body).into_iter().any(|path| {
+            s.doc.para(wordcraft_doc::StoryRef::Body, &path).is_some_and(|para| {
+                para.objects.iter().any(|object| matches!(object,
+                    wordcraft_doc::InlineObject::Field { instr, result, .. } if instr == field_instr && result == &words
+                ))
+            })
+        });
+        assert!(has_field);
         assert!(s.run("edit.undo", &json!({})).is_ok());
+        assert!(s.doc.control_ranges(wordcraft_doc::StoryRef::Body).is_empty());
+    }
+
+    #[test]
+    fn matn_ref_switch_recalculates_the_field_from_its_bookmark_on_f9() {
+        let mut s = session();
+        let mut h = host();
+        let result = h.run(&mut s, "matn.number.tafqeet", &json!({ "amount": "125.50" })).unwrap();
+        let words = matn_arabic::amount_to_words("125.50").unwrap();
+        let field_instr = result["field"].as_str().unwrap().to_string();
+        for path in s.doc.para_paths(wordcraft_doc::StoryRef::Body) {
+            let para = s.doc.para_mut(wordcraft_doc::StoryRef::Body, &path).unwrap();
+            for object in &mut para.objects {
+                if let wordcraft_doc::InlineObject::Field { instr, result, .. } = object {
+                    if instr == &field_instr { *result = "stale".to_string(); }
+                }
+            }
+        }
+        s.run("references.updateFields", &json!({ "all": true })).unwrap();
+        let recalculated = s.doc.para_paths(wordcraft_doc::StoryRef::Body).into_iter().any(|path| {
+            s.doc.para(wordcraft_doc::StoryRef::Body, &path).is_some_and(|para| {
+                para.objects.iter().any(|object| matches!(object,
+                    wordcraft_doc::InlineObject::Field { instr, result, .. } if instr == &field_instr && result == &words
+                ))
+            })
+        });
+        assert!(recalculated, "F9 should calculate Arabic words from the raw bookmark value");
     }
 
     #[test]
@@ -270,15 +321,16 @@ mod tests {
     }
 
     #[test]
-    fn freeze_guard_blocks_mutation_allows_readonly() {
+    fn freeze_uses_wordcraft_read_only_protection() {
         let mut s = session();
         let mut h = host();
         h.run(&mut s, "matn.document.freeze", &json!({ "frozen": true })).unwrap();
-        assert!(h.guard(&s, "text.insert", &json!({})).is_err());
-        assert!(h.guard(&s, "edit.undo", &json!({})).is_err());
-        assert!(h.guard(&s, "caret.docEnd", &json!({})).is_ok());
-        assert!(h.guard(&s, "file.save", &json!({})).is_ok());
+        assert_eq!(s.doc.settings.protection.as_deref(), Some("readOnly"));
+        assert!(s.run("text.insert", &json!({ "text": "ممنوع" })).is_err());
         assert!(h.run(&mut s, "matn.number.tafqeet", &json!({ "amount": "1" })).is_err());
+        h.run(&mut s, "matn.document.freeze", &json!({ "frozen": false })).unwrap();
+        assert!(s.doc.settings.protection.is_none());
+        assert!(s.run("text.insert", &json!({ "text": "مسموح" })).is_ok());
     }
 
     #[test]

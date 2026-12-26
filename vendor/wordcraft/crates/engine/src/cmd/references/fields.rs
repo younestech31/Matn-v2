@@ -285,6 +285,17 @@ fn styleref_results(doc: &wordcraft_doc::Document) -> Vec<FieldResult> {
     out
 }
 
+/// Format a REF result through Word's ordinary field pipeline. Matn's switch is enabled only in
+/// the Matn desktop build; the bookmark continues to hold the raw source value.
+fn reference_result(instr: &str, value: String) -> String {
+    #[cfg(feature = "matn-fields")]
+    if FieldCode::parse(instr).arg('*').is_some_and(|format| format.eq_ignore_ascii_case("MatnTafqeet")) {
+        return matn_arabic::amount_to_words(&value)
+            .unwrap_or_else(|_| "خطأ: مبلغ غير صالح".to_string());
+    }
+    text_result(instr, value)
+}
+
 /// What Word prints for a `REF` to a bookmark the document doesn't have.
 pub const REFERENCE_NOT_FOUND: &str = "Error! Reference source not found.";
 
@@ -328,7 +339,7 @@ fn ref_results(doc: &wordcraft_doc::Document, stored: &wordcraft_doc::Document, 
                 bookmark_ends_in_its_paragraph(source, target, start).then(|| bookmark_text_at(source, target, start)).flatten()
             });
             if let Some(r) = text.clone() {
-                out.push((StoryRef::Body, path.clone(), k, text_result(instr, r)));
+                out.push((StoryRef::Body, path.clone(), k, reference_result(instr, r)));
             }
         }
     }
@@ -571,7 +582,7 @@ pub fn update_fields_in(s: &mut Session, all: bool) -> Result<(), CmdError> {
                         None
                     };
                     if let Some(r) = r {
-                        updates.push((k, if name == "REF" { text_result(instr, r) } else { r }));
+                        updates.push((k, if name == "REF" { reference_result(instr, r) } else { r }));
                     }
                 }
                 // A value given a name (the layout draws nothing for it; its result stays).
