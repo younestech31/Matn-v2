@@ -148,6 +148,8 @@ fn official_template_matrix() {
         );
         match rendered_text_tokens(&rendered) {
             Ok(toks) => check(
+                &mut failures,
+                key,
                 toks.dollar_tokens.is_empty(),
                 format!("unresolved tokens after render: {:?}", toks.dollar_tokens),
             ),
