@@ -88,6 +88,18 @@ fn split_protected(text: &str) -> Vec<(String, bool)> {
             }
         }
         if bytes[i] == b'*' && bytes.get(i + 1) == Some(&b'*') {
+            if let Some(close_rel) = text[i + 2..].find("**") {
+                if cur_start < i {
+                    parts.push((text[cur_start..i].to_string(), false));
+                }
+                let end = i + 2 + close_rel + 2;
+                parts.push((text[i..end].to_string(), true));
+                i = end;
+                cur_start = i;
+                continue;
+            }
+            // An unmatched bold marker is preserved as a protected token;
+            // do not run whitespace normalization across the marker.
             if cur_start < i {
                 parts.push((text[cur_start..i].to_string(), false));
             }
