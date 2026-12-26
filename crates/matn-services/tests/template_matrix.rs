@@ -53,13 +53,9 @@ fn sample_value(name: &str) -> String {
         "c_1" | "party_1" | "client_name" => "محمد بن علي".to_string(),
         "c_2" | "party_2" => "سارة بنت أحمد".to_string(),
         "parties" => "بين محمد بن علي وسارة بنت أحمد".to_string(),
-        "act_value" | "declared_value" | "total" | "total_chiffre" => {
-            "12.500.000,00".to_string()
-        }
-        "prix_vente" | "act_value_letters" | "numtolettre" | "totalLettre"
-        | "khoms_value" | "valeur_khoms" => {
-            "اثنا عشر مليونًا وخمسمائة ألف دينار جزائري".to_string()
-        }
+        "act_value" | "declared_value" | "total" | "total_chiffre" => "12.500.000,00".to_string(),
+        "prix_vente" | "act_value_letters" | "numtolettre" | "totalLettre" | "khoms_value"
+        | "valeur_khoms" => "اثنا عشر مليونًا وخمسمائة ألف دينار جزائري".to_string(),
         "today_date" | "date" | "date_acte" | "act_date" | "tasjil_date" => {
             "15/06/2026".to_string()
         }
@@ -70,10 +66,8 @@ fn sample_value(name: &str) -> String {
         }
         "anne2lettre_acte" => "ألفان وستة وعشرون".to_string(),
         "jourmois2lettre_acte" => "الخامس عشر من جوان (15/06/2026)".to_string(),
-        "num_acte" | "repertoire" | "repertoire_ar" | "repertoire_paren"
-        | "n_anne" | "n_anne_year" | "index" | "index2" | "id_f" | "client_n" => {
-            "123/2026".to_string()
-        }
+        "num_acte" | "repertoire" | "repertoire_ar" | "repertoire_paren" | "n_anne"
+        | "n_anne_year" | "index" | "index2" | "id_f" | "client_n" => "123/2026".to_string(),
         "pages_acte" => "3".to_string(),
         "pages2lettre_acte" => "ثلاث (3) صفحات".to_string(),
         "fiscal_par1" => "عقد بيع عقار بقيمة 12.500.000,00 دج".to_string(),
@@ -82,8 +76,9 @@ fn sample_value(name: &str) -> String {
         "fiscal_par4" => "سارة بنت أحمد، المولودة بوهران والمقيمة بحي السلام".to_string(),
         "fiscal_par5" => "اثنا عشر مليونًا وخمسمائة ألف دينار جزائري".to_string(),
         "tasjil_acte" => "مسجل تحت رقم 123/2026".to_string(),
-        "tasjil_tax" | "pub_tax" | "tva" | "frais_dossier" | "at3ab" | "espece"
-        | "cheque" => "12500.00".to_string(),
+        "tasjil_tax" | "pub_tax" | "tva" | "frais_dossier" | "at3ab" | "espece" | "cheque" => {
+            "12500.00".to_string()
+        }
         "pub_conserv" | "pub_conserv_wilaya" => "المحافظة العقارية لوهران".to_string(),
         "boal_text_ar" => "إعلان عن بيع عقار بوهران وفق الشروط القانونية".to_string(),
         "boal_text_fr" => "Avis de vente immobilière à Oran".to_string(),
@@ -91,16 +86,20 @@ fn sample_value(name: &str) -> String {
         "ministere" => "وزارة المالية".to_string(),
         "unite_travail" => "المصلحة العقارية".to_string(),
         "Motif" => "مصاريف تحرير العقد".to_string(),
-        "sm_f" | "taba3" | "chahr" | "champre" | "consultation" | "autre" => {
-            "1".to_string()
-        }
+        "sm_f" | "taba3" | "chahr" | "champre" | "consultation" | "autre" => "1".to_string(),
         "letters_ar" => "اثنا عشر مليونًا وخمسمائة ألف".to_string(),
         "c" | "tasjil" => "123".to_string(),
         _ if name.contains("date") => "15/06/2026".to_string(),
         _ if name.contains("tel") || name.contains("fax") => "041 12 34 56".to_string(),
         _ if name.contains("mail") || name.contains("email") => "etude@example.dz".to_string(),
-        _ if name.contains("amount") || name.contains("value") || name.contains("tax")
-            || name.contains("total") || name.contains("prix") => "12500.00".to_string(),
+        _ if name.contains("amount")
+            || name.contains("value")
+            || name.contains("tax")
+            || name.contains("total")
+            || name.contains("prix") =>
+        {
+            "12500.00".to_string()
+        }
         _ if name.contains("party") || name.starts_with("c_") || name.contains("name") => {
             "محمد بن علي".to_string()
         }
