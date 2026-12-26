@@ -6,6 +6,10 @@ rust-version.workspace = true
 license.workspace = true
 description = "مَتْن — خدمات التنسيق فوق المستودعات (ترقيم/فهرسة، اعتماد، تصدير…)"
 
+[features]
+default = []
+frozen = []
+
 [dependencies]
 matn-arabic = { workspace = true }
 matn-authoring = { workspace = true }
