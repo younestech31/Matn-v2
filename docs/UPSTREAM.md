@@ -12,7 +12,7 @@
 
 ## Current vendoring status
 
-As of 2026-12-25, the branch `arena/8b8c58b7-matn-v2` contains:
+As of 2026-12-26, the branch `arena/8b8c58b7-matn-v2` contains:
 
 - `vendor/wordcraft`: the studied WordCraft tree.
 - `vendor/craft-libs`: the normal dependency closure and patch forks
@@ -25,10 +25,15 @@ This does **not** yet constitute a fully offline or verified build.
 The `[patch.crates-io]` entries for the Storytold egui/winit forks still
 refer to pinned Git revisions. A build can therefore still need network
 access unless those repositories are also mirrored or vendored.
-Both the Matn workspace (`cargo test --workspace`) and the vendored
-WordCraft document-core + UI-shell crates (`cargo check`) compile
-and pass in CI on Rust 1.95; the resolved `Cargo.lock` files are
-uploaded as CI artifacts rather than committed.
+The audit-centralization changes passed Rust CI on run #67. Later changes
+added the OS-secret-store backends, automatic-vault lifecycle, offline
+Ed25519 licensing, and export/delivery licence gates. The latest workflow
+for those changes was still pending at the 2026-12-26 readiness checkpoint;
+do not treat the earlier green run as verification of the newer security
+code. The resolved `Cargo.lock` files are uploaded as CI artifacts rather
+than committed. The licensing implementation adds `ring` and `chrono`
+to `matn-services`; OS backends still require native Windows/macOS runtime
+verification.
 
 ## License and branding obligations
 
