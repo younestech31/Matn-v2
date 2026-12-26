@@ -33,15 +33,86 @@ fn block_names(stream: &[String]) -> Vec<String> {
     opens.intersection(&closes).cloned().collect()
 }
 
+/// Type-appropriate values keep the PDF visual fixture realistic:
+/// short fields get short data, dates stay dates, and amounts stay numeric
+/// or written amounts instead of overflowing every cell with one long name.
+fn sample_value(name: &str) -> String {
+    match name {
+        "office_name" | "notaire_name" | "name" => SENTINEL.to_string(),
+        "office_name_fr" => "Maître Ahmed Benyoucef".to_string(),
+        "office_addr" => "حي الياسمين، وهران".to_string(),
+        "office_addr_fr" => "Hai El Yasmine, Oran".to_string(),
+        "office_wilaya" | "office_baladia" => "وهران".to_string(),
+        "office_tasjil" => "المحافظة العقارية لوهران".to_string(),
+        "office_tel" | "office_fax" => "041 12 34 56".to_string(),
+        "office_mail" => "etude@example.dz".to_string(),
+        "office_tel_fax" => "041 12 34 56 / 041 12 34 57".to_string(),
+        "notaire_title" => "الأستاذ".to_string(),
+        "notaire_qualite" => "موثق بوهران".to_string(),
+        "type_acte" | "nom_acte" => "عقد بيع عقار".to_string(),
+        "c_1" | "party_1" | "client_name" => "محمد بن علي".to_string(),
+        "c_2" | "party_2" => "سارة بنت أحمد".to_string(),
+        "parties" => "بين محمد بن علي وسارة بنت أحمد".to_string(),
+        "act_value" | "declared_value" | "total" | "total_chiffre" | "prix_vente"
+        | "act_value_letters" | "numtolettre" | "totalLettre" | "khoms_value"
+        | "valeur_khoms" => "12.500.000,00 دج".to_string(),
+        "today_date" | "date" | "date_acte" | "act_date" | "tasjil_date" => {
+            "15/06/2026".to_string()
+        }
+        "today_iso" => "2026-06-15".to_string(),
+        "today_year" => "2026".to_string(),
+        "date2lettre_acte" | "date2lettre_acte_only" => {
+            "الخامس عشر من شهر جوان سنة ألفين وستة وعشرين".to_string()
+        }
+        "anne2lettre_acte" => "ألفان وستة وعشرون".to_string(),
+        "jourmois2lettre_acte" => "الخامس عشر من جوان (15/06/2026)".to_string(),
+        "num_acte" | "repertoire" | "repertoire_ar" | "repertoire_paren"
+        | "n_anne" | "n_anne_year" | "index" | "index2" | "id_f" | "client_n" => {
+            "123/2026".to_string()
+        }
+        "pages_acte" => "3".to_string(),
+        "pages2lettre_acte" => "ثلاث (3) صفحات".to_string(),
+        "fiscal_par1" => "عقد بيع عقار بقيمة 12.500.000,00 دج".to_string(),
+        "fiscal_par2" => "مرجع العقد 123/2026 بتاريخ 15/06/2026".to_string(),
+        "fiscal_par3" => "محمد بن علي، المولود بوهران والمقيم بحي الياسمين".to_string(),
+        "fiscal_par4" => "سارة بنت أحمد، المولودة بوهران والمقيمة بحي السلام".to_string(),
+        "fiscal_par5" => "اثنا عشر مليونًا وخمسمائة ألف دينار جزائري".to_string(),
+        "tasjil_acte" => "مسجل تحت رقم 123/2026".to_string(),
+        "tasjil_tax" | "pub_tax" | "tva" | "frais_dossier" | "at3ab" | "espece"
+        | "cheque" | "act_value" | "declared_value" => "12500.00".to_string(),
+        "pub_conserv" | "pub_conserv_wilaya" => "المحافظة العقارية لوهران".to_string(),
+        "boal_text_ar" => "إعلان عن بيع عقار بوهران وفق الشروط القانونية".to_string(),
+        "boal_text_fr" => "Avis de vente immobilière à Oran".to_string(),
+        "adresse" => "حي الياسمين، وهران".to_string(),
+        "ministere" => "وزارة المالية".to_string(),
+        "unite_travail" => "المصلحة العقارية".to_string(),
+        "Motif" => "مصاريف تحرير العقد".to_string(),
+        "sm_f" | "taba3" | "chahr" | "champre" | "consultation" | "autre" => {
+            "1".to_string()
+        }
+        "letters_ar" => "اثنا عشر مليونًا وخمسمائة ألف".to_string(),
+        "c" | "tasjil" => "123".to_string(),
+        _ if name.contains("date") => "15/06/2026".to_string(),
+        _ if name.contains("tel") || name.contains("fax") => "041 12 34 56".to_string(),
+        _ if name.contains("mail") || name.contains("email") => "etude@example.dz".to_string(),
+        _ if name.contains("amount") || name.contains("value") || name.contains("tax")
+            || name.contains("total") || name.contains("prix") => "12500.00".to_string(),
+        _ if name.contains("party") || name.starts_with("c_") || name.contains("name") => {
+            "محمد بن علي".to_string()
+        }
+        _ => "قيمة".to_string(),
+    }
+}
+
 fn build_context(names: &[String], blocks: &[String]) -> MergeContext {
     let mut values = BTreeMap::new();
     for name in names {
-        values.insert(name.clone(), SENTINEL.to_string());
+        values.insert(name.clone(), sample_value(name));
     }
     let mut ctx = MergeContext::new(values.clone(), values, BTreeMap::new(), &[]);
     let item: BTreeMap<String, String> = names
         .iter()
-        .map(|n| (n.clone(), SENTINEL.to_string()))
+        .map(|name| (name.clone(), sample_value(name)))
         .collect();
     for block in blocks {
         ctx.lists.insert(block.clone(), vec![item.clone()]);
