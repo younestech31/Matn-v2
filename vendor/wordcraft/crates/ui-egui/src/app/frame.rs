@@ -143,10 +143,10 @@ impl WordApp {
                 // WordCraft's ribbon, panes, document canvas or command model.
                 if let Some(mut extension) = app.services.extension.take() {
                     if extension.panel_open() {
-                        egui::SidePanel::right("host-extension-panel")
-                            .default_width(300.0)
+                        egui::Panel::right("host-extension-panel")
+                            .default_size(300.0)
                             .resizable(true)
-                            .show_inside(ui, |ui| extension.show_panel(ui, &mut app.session));
+                            .show(ui, |ui| extension.show_panel(ui, &mut app.session));
                     }
                     app.services.extension = Some(extension);
                 }
