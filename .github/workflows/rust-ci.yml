@@ -141,6 +141,30 @@ jobs:
               pdftoppm -png -r 110 "$pdf" "$preview_dir/$name"
             done
           fi
+      - name: Render original official templates as a LibreOffice baseline
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_dir="$GITHUB_WORKSPACE/crates/matn-templates/assets/templates/matn"
+          original_pdf="$RUNNER_TEMP/matn-original-template-pdf"
+          original_preview="$RUNNER_TEMP/matn-original-template-preview"
+          report="$RUNNER_TEMP/matn-original-template-report.txt"
+          mkdir -p "$original_pdf" "$original_preview"
+          : > "$report"
+          count=0
+          for docx in "$source_dir"/*.docx; do
+            key="$(basename "$docx" .docx)"
+            soffice --headless --convert-to pdf --outdir "$original_pdf" "$docx"
+            pdf="$original_pdf/$key.pdf"
+            test -s "$pdf"
+            pdftoppm -png -r 110 "$pdf" "$original_preview/$key"
+            pages="$(pdfinfo "$pdf" | awk -F: '/^Pages:/{gsub(/^ +/, "", $2); print $2}')"
+            fonts="$(pdffonts "$pdf" | awk 'NR > 2 && NF >= 7 { n++; if ($4 != "yes") bad++ } END { printf "%d/%d embedded", n-bad, n; if (n == 0 || bad > 0) exit 1 }')"
+            printf '%s | pages=%s | fonts=%s\\n' "$key" "$pages" "$fonts" | tee -a "$report"
+            count=$((count + 1))
+          done
+          test "$count" -eq 17
       - name: Upload DOCX/PDF visual QA artifacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -149,6 +173,10 @@ jobs:
           path: |
             ${{ runner.temp }}/matn-pdf-smoke/*.pdf
             ${{ runner.temp }}/matn-pdf-smoke-preview/*.png
+            ${{ runner.temp }}/matn-original-template-pdf/*.pdf
+            ${{ runner.temp }}/matn-original-template-preview/*.png
+            ${{ runner.temp }}/matn-original-template-report.txt
+            crates/matn-templates/assets/templates/matn/*.docx
           if-no-files-found: warn
           retention-days: 14
       - name: Upload resolved Matn lockfile
