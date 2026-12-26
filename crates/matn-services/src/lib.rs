@@ -3,10 +3,10 @@
 //!
 //! Port order follows the reference lifecycle: numbering/indexing
 //! first (`numbering`), then approval, drafting, export, post-acte.
-//! Each service takes a `&Connection` plus plain option structs and
-//! returns typed rows; audit entries are appended inside the same
-//! flow (vault state is `Open` — locked-vault writes go through the
-//! crypto keyring flows in `matn-storage::crypto`).
+//! Services receive the active vault or keyring where protected writes
+//! are required. Audit details are sealed centrally in `matn-storage`;
+//! the hash chain covers the stored representation in both locked and
+//! unlocked states.
 
 pub mod approval;
 pub mod backup;
