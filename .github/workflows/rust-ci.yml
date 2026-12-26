@@ -98,16 +98,21 @@ jobs:
                           loc = m.groups()
                           break
                   errs.append((st.strip(), loc))
-          fails = [ln.strip() for ln in lines if re.match(r"test \S+ \.\.\. FAILED$", ln.strip())]
+          failed_indices = [i for i, ln in enumerate(lines) if re.match(r"test \S+ \.\.\. FAILED$", ln.strip())]
           for msg, loc in errs[:15]:
               if loc:
                   f, l, c = loc
                   print(f"::error file={f},line={l},col={c},title={esc(msg[:120])}::{esc(msg)}")
               else:
                   print(f"::error title={esc(msg[:120])}::{esc(msg)}")
-          for f in fails[:15]:
-              print(f"::error title={esc(f[:140])}::{esc(f)}")
-          print(f"::error::{len(errs)} compile error(s), {len(fails)} failed test(s)")
+          for i in failed_indices[:15]:
+              label = lines[i].strip()
+              print(f"::error title={esc(label[:140])}::{esc(label)}")
+              lo, hi = max(0, i - 4), min(len(lines), i + 22)
+              for context in lines[lo:hi]:
+                  if context.strip():
+                      print(f"::notice::{esc(context.strip()[:220])}")
+          print(f"::error::{len(errs)} compiler/error lines, {len(failed_indices)} failed test(s)")
           PY
           fi
           exit $status
