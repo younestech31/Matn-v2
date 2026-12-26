@@ -157,7 +157,13 @@ pub fn create_depot(
 }
 
 /// Flag only — never satisfies the gate by itself (reference warning kept).
-pub fn mark_document(conn: &Connection, vault: &Vault, depot_id: i64, label: &str, received: bool) -> Result<()> {
+pub fn mark_document(
+    conn: &Connection,
+    vault: &Vault,
+    depot_id: i64,
+    label: &str,
+    received: bool,
+) -> Result<()> {
     require_depot(conn, depot_id)?;
     depots::mark_document_received(conn, depot_id, label, received)?;
     audit_append_with_vault(

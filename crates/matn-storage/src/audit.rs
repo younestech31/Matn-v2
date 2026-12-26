@@ -107,16 +107,37 @@ pub fn append_with_vault(
 ) -> Result<i64> {
     match vault.mode() {
         VaultMode::Locked => append(
-            conn, actor, action, entity, entity_id, detail, req_ref, VaultState::Locked,
+            conn,
+            actor,
+            action,
+            entity,
+            entity_id,
+            detail,
+            req_ref,
+            VaultState::Locked,
         ),
         VaultMode::Sealed(dek) => {
             let stored = seal_cell(dek, "audit_log", "detail", detail)?;
             append(
-                conn, actor, action, entity, entity_id, &stored, req_ref, VaultState::Open,
+                conn,
+                actor,
+                action,
+                entity,
+                entity_id,
+                &stored,
+                req_ref,
+                VaultState::Open,
             )
         }
         VaultMode::Plain => append(
-            conn, actor, action, entity, entity_id, detail, req_ref, VaultState::Open,
+            conn,
+            actor,
+            action,
+            entity,
+            entity_id,
+            detail,
+            req_ref,
+            VaultState::Open,
         ),
     }
 }
@@ -136,7 +157,14 @@ pub fn append_with_keyring(
 ) -> Result<i64> {
     if keyring.configured(conn)? && !keyring.unlocked() {
         return append(
-            conn, actor, action, entity, entity_id, detail, req_ref, VaultState::Locked,
+            conn,
+            actor,
+            action,
+            entity,
+            entity_id,
+            detail,
+            req_ref,
+            VaultState::Locked,
         );
     }
     let stored = if keyring.unlocked() {
@@ -146,7 +174,14 @@ pub fn append_with_keyring(
         detail.to_string()
     };
     append(
-        conn, actor, action, entity, entity_id, &stored, req_ref, VaultState::Open,
+        conn,
+        actor,
+        action,
+        entity,
+        entity_id,
+        &stored,
+        req_ref,
+        VaultState::Open,
     )
 }
 
@@ -317,8 +352,7 @@ mod tests {
         use crate::crypto::{is_sealed_text, open_cell, random_bytes};
         let conn = open_memory().unwrap();
         let dek = random_bytes(32);
-        let root =
-            std::env::temp_dir().join(format!("matn-audit-test-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("matn-audit-test-{}", std::process::id()));
         let vault = crate::vault::Vault::sealed(&root, dek.clone()).unwrap();
         append_with_vault(
             &conn,
@@ -334,7 +368,10 @@ mod tests {
         let rows = all_in_order(&conn).unwrap();
         assert_eq!(rows.len(), 1);
         assert_ne!(rows[0].detail, "أحمد بن يوسف");
-        assert!(is_sealed_text(&rows[0].detail), "stored detail must be sealed");
+        assert!(
+            is_sealed_text(&rows[0].detail),
+            "stored detail must be sealed"
+        );
         assert_eq!(
             open_cell(&dek, "audit_log", "detail", &rows[0].detail).unwrap(),
             "أحمد بن يوسف"
@@ -346,16 +383,29 @@ mod tests {
     #[test]
     fn append_with_vault_locked_rules() {
         let conn = open_memory().unwrap();
-        let root = std::env::temp_dir()
-            .join(format!("matn-audit-locked-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("matn-audit-locked-{}", std::process::id()));
         let vault = crate::vault::Vault::locked(&root).unwrap();
         let err = append_with_vault(
-            &conn, &vault, "local", "depot.create", "depot", "1", "x", "",
+            &conn,
+            &vault,
+            "local",
+            "depot.create",
+            "depot",
+            "1",
+            "x",
+            "",
         )
         .unwrap_err();
         assert!(matches!(err, StorageError::Locked(_)));
         append_with_vault(
-            &conn, &vault, "local", "crypto.unlock", "system", "0", "ok", "REQ-SEC-06",
+            &conn,
+            &vault,
+            "local",
+            "crypto.unlock",
+            "system",
+            "0",
+            "ok",
+            "REQ-SEC-06",
         )
         .unwrap();
         let rows = all_in_order(&conn).unwrap();

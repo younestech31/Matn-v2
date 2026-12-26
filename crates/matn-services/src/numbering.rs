@@ -16,11 +16,11 @@ use matn_domain::lifecycle::{Actor, GateContext, Lifecycle, State};
 use matn_domain::numbering::{assign as domain_assign, Numbering};
 use matn_domain::signing::{resolve_signing_date, SigningDateEntry};
 use matn_storage::audit::append_with_vault as audit_append_with_vault;
-use matn_storage::vault::Vault;
 use matn_storage::error::{Result, StorageError};
 use matn_storage::numbering::{all_heads, head as head_of, seal_acte};
 use matn_storage::repos::{actes, depots, drafts, misc};
 use matn_storage::utcnow;
+use matn_storage::vault::Vault;
 use rusqlite::Connection;
 
 fn msg(text: impl Into<String>) -> StorageError {
@@ -127,7 +127,12 @@ fn effective_act_date(
     Ok(now.chars().take(10).collect())
 }
 
-pub fn index_acte(conn: &Connection, vault: &Vault, depot_id: i64, opts: &IndexOptions) -> Result<actes::ActeRow> {
+pub fn index_acte(
+    conn: &Connection,
+    vault: &Vault,
+    depot_id: i64,
+    opts: &IndexOptions,
+) -> Result<actes::ActeRow> {
     let actor_label = if opts.actor.is_empty() {
         "local"
     } else {
@@ -239,7 +244,14 @@ pub fn index_acte(conn: &Connection, vault: &Vault, depot_id: i64, opts: &IndexO
     depots::set_indexed(conn, depot_id, None)?;
     drafts::bind_acte(conn, depot_id, acte_id)?;
     misc::generated_bind_acte(conn, depot_id, acte_id)?;
-    set_state_mirrored(conn, vault, depot_id, State::Indexed.code(), actor_label, "فهرسة")?;
+    set_state_mirrored(
+        conn,
+        vault,
+        depot_id,
+        State::Indexed.code(),
+        actor_label,
+        "فهرسة",
+    )?;
     audit_append_with_vault(
         conn,
         vault,

@@ -126,7 +126,14 @@ fn require_approved_acte_template(conn: &Connection, vault: &Vault, depot_id: i6
 fn set_exported_maybe(conn: &Connection, depot_id: i64, actor: &str) -> Result<()> {
     let depot = require_depot(conn, depot_id)?;
     if depot.state == State::Approved.code() || depot.state == State::Indexed.code() {
-        set_state_mirrored(conn, vault, depot_id, State::Exported.code(), actor, "تصدير")?;
+        set_state_mirrored(
+            conn,
+            vault,
+            depot_id,
+            State::Exported.code(),
+            actor,
+            "تصدير",
+        )?;
     }
     Ok(())
 }

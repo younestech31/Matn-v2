@@ -129,7 +129,9 @@ fn audit(
     // the keyring is unlocked, plain with no keyring configured,
     // blanked under locked rules while locked. The chain hash
     // covers the stored form in every state.
-    audit_append_with_keyring(conn, keyring, actor, action, entity, entity_id, detail, req_ref)
+    audit_append_with_keyring(
+        conn, keyring, actor, action, entity, entity_id, detail, req_ref,
+    )
 }
 
 // ---------------------------------------------------------------------------

@@ -850,7 +850,16 @@ mod tests {
         assert_eq!(view.excluded, Vec::<i64>::new());
 
         // Fill-once variable set + values map.
-        set_variable(&conn, &vault, depot_id, "البائع", "أحمد بن يوسف", None, "local").unwrap();
+        set_variable(
+            &conn,
+            &vault,
+            depot_id,
+            "البائع",
+            "أحمد بن يوسف",
+            None,
+            "local",
+        )
+        .unwrap();
         let values = variable_values(&conn, depot_id).unwrap();
         assert_eq!(
             values.get("البائع").map(|s| s.as_str()),
