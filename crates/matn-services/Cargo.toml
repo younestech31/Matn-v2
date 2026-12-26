@@ -1,0 +1,25 @@
+[package]
+name = "matn-services"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "مَتْن — خدمات التنسيق فوق المستودعات (ترقيم/فهرسة، اعتماد، تصدير…)"
+
+[features]
+default = []
+frozen = []
+
+[dependencies]
+matn-arabic = { workspace = true }
+matn-authoring = { workspace = true }
+matn-domain = { workspace = true }
+matn-persons = { workspace = true }
+matn-receipt = { workspace = true }
+matn-storage = { workspace = true }
+matn-templates = { workspace = true }
+matn-tokens = { workspace = true }
+matn-validation = { workspace = true }
+rusqlite = { version = "0.32", features = ["bundled"] }
+chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
+ring = "0.17.14"

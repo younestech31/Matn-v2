@@ -1,0 +1,10 @@
+[package]
+name = "matn-today"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Today dashboard prioritization (port of today.py + followup defaults)"
+
+[dependencies]
+matn-domain = { workspace = true }

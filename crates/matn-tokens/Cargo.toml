@@ -1,0 +1,10 @@
+[package]
+name = "matn-tokens"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Matn template tokens: scanning (4 syntaxes), resolution context and tafqeet filters"
+
+[dependencies]
+matn-arabic = { workspace = true }

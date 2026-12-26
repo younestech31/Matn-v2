@@ -1,0 +1,31 @@
+[workspace]
+resolver = "2"
+members = ["crates/*", "apps/matn"]
+default-members = ["crates/*", "apps/matn"]
+# Phase 1 will vendor WordCraft as a nested workspace under vendor/wordcraft;
+# it must stay excluded here (it carries its own workspace root, edition 2024
+# and rust-version 1.95). See docs/EXTRACTION-STUDY-AR.md §8.
+exclude = ["vendor/wordcraft", "vendor/craft-libs", "apps/matn-desktop"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+license = "MIT OR Apache-2.0"
+description = "مَتْن — منظومة تحرير العقود والتوثيق (Rust native)"
+
+[workspace.dependencies]
+matn-arabic = { path = "crates/matn-arabic" }
+matn-authoring = { path = "crates/matn-authoring" }
+matn-domain = { path = "crates/matn-domain" }
+matn-persons = { path = "crates/matn-persons" }
+matn-receipt = { path = "crates/matn-receipt" }
+matn-services = { path = "crates/matn-services" }
+matn-storage = { path = "crates/matn-storage" }
+matn-templates = { path = "crates/matn-templates" }
+matn-tokens = { path = "crates/matn-tokens" }
+matn-validation = { path = "crates/matn-validation" }
+matn-workspace = { path = "crates/matn-workspace" }
+
+[profile.release]
+lto = "thin"

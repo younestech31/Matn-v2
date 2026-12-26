@@ -1,0 +1,9 @@
+[package]
+name = "matn-receipt"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Delivery receipt DOCX built from scratch with fixed ZIP timestamps (port of receipt.py)"
+
+[dependencies]

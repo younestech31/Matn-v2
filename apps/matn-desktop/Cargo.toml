@@ -1,0 +1,102 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "matn-desktop"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+publish = false
+default-run = "matn"
+build = "build.rs"
+description = "مَتْن desktop host built on the WordCraft editor"
+
+[features]
+default = ["matn"]
+matn = []
+
+[[bin]]
+name = "matn"
+path = "../../vendor/wordcraft/apps/wordcraft/src/main.rs"
+
+[dependencies]
+wordcraft-doc = { path = "../../vendor/wordcraft/crates/doc" }
+wordcraft-engine = { path = "../../vendor/wordcraft/crates/engine", features = ["matn-fields"] }
+wordcraft-proof = { package = "craft-proof", path = "../../vendor/craft-libs/crates/proof", version = "=0.1.0" }
+wordcraft-fonts = { path = "../../vendor/wordcraft/crates/fonts" }
+wordcraft-ui-egui = { path = "../../vendor/wordcraft/crates/ui-egui" }
+wordcraft-geom = { path = "../../vendor/wordcraft/crates/geom", features = ["image"] }
+wordcraft-control-key = { path = "../../vendor/wordcraft/crates/control-key" }
+matn-arabic = { path = "../../crates/matn-arabic" }
+eframe = { version = "0.37", default-features = false, features = ["default_fonts", "wgpu", "accesskit", "clipboard", "wayland", "x11", "links"] }
+egui = "0.37"
+serde_json = "1"
+log = "0.4"
+rfd = "0.17"
+thiserror = "2"
+craft = { path = "../../vendor/craft-libs/crates/craft", version = "=0.1.0", default-features = false, features = [
+    "ui",
+    "ui-app",
+    "dialogs",
+    "automation",
+    "automation-agents",
+    "gpu-startup",
+    "print",
+    "settings",
+    "window",
+    "platform-appearance",
+    "platform-clipboard-system",
+] }
+craft-nightly = { path = "../../vendor/craft-libs/crates/nightly" }
+
+[build-dependencies]
+winresource = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+craft = { path = "../../vendor/craft-libs/crates/craft", version = "=0.1.0", default-features = false, features = ["ui-testing"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+craft = { path = "../../vendor/craft-libs/crates/craft", version = "=0.1.0", default-features = false, features = ["platform-apple-events", "menu"] }
+winit = { version = "0.30", default-features = false }
+
+[target.'cfg(all(unix, not(any(target_os = "macos", target_os = "linux"))))'.dependencies]
+winit = { version = "0.30", default-features = false, features = ["x11"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+winit = { version = "0.30", default-features = false, features = ["x11", "wayland-csd-adwaita-notitle"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
+x11-dl = "2.21"
+xkbcommon-dl = { version = "0.4.2", features = ["x11"] }
+
+[target.'cfg(windows)'.dependencies]
+craft = { path = "../../vendor/craft-libs/crates/craft", version = "=0.1.0", default-features = false, features = ["update"] }
+winsafe = { version = "=0.0.29", default-features = false, features = ["user", "shell"] }
+
+[patch.crates-io]
+krilla = { path = "../../vendor/craft-libs/vendor/krilla" }
+hayro = { path = "../../vendor/craft-libs/vendor/hayro" }
+hayro-interpret = { path = "../../vendor/craft-libs/vendor/hayro-interpret" }
+hayro-syntax = { path = "../../vendor/craft-libs/vendor/hayro-syntax" }
+hayro-jbig2 = { path = "../../vendor/craft-libs/vendor/hayro-jbig2" }
+hayro-cmap = { path = "../../vendor/craft-libs/vendor/hayro-cmap" }
+hayro-postscript = { path = "../../vendor/craft-libs/vendor/hayro-postscript" }
+linesweeper = { path = "../../vendor/craft-libs/vendor/linesweeper" }
+ecolor = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+emath = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+epaint = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+epaint_default_fonts = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+egui = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+egui-winit = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+egui-wgpu = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+egui_glow = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+egui_extras = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+egui_kittest = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+egui_system_font_provider = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+eframe = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+egui_demo_lib = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+egui_inspection = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+winit = { git = "https://github.com/storytold/winit.git", rev = "60d49bec0ab21a0f085dd0f89587771d42fdeda4" }

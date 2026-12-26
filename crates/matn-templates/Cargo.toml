@@ -1,0 +1,10 @@
+[package]
+name = "matn-templates"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Official template library registry: 26 document types, 17 official DOCX templates verified byte-for-byte (port of library.py)"
+
+[dependencies]
+matn-domain = { workspace = true }

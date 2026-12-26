@@ -1,0 +1,11 @@
+[package]
+name = "matn-authoring"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Contract authoring: markdown clauses, typed variables, clause editing ops (port of authoring.py + editor_ops.py)"
+
+[dependencies]
+matn-arabic = { workspace = true }
+matn-tokens = { workspace = true }

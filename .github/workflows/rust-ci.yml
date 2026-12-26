@@ -1,0 +1,360 @@
+name: Rust CI
+
+on:
+  push:
+    branches:
+      - main
+      - "arena/**"
+      - "work/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  format:
+    name: Rust formatting
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust 1.95
+        uses: dtolnay/rust-toolchain@1.95.0
+        with:
+          components: rustfmt
+      - name: Apply rustfmt on the review branch
+        if: github.ref == 'refs/heads/arena/8b8c58b7-matn-v2'
+        run: cargo fmt --all
+      - name: Commit formatting changes on the review branch
+        if: github.ref == 'refs/heads/arena/8b8c58b7-matn-v2'
+        run: |
+          if git diff --quiet -- '*.rs'; then
+            echo "Rust sources already formatted."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- '*.rs'
+          git commit -m "style: format Rust workspace [skip ci]"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+      - name: Check formatting outside the review branch
+        if: github.ref != 'refs/heads/arena/8b8c58b7-matn-v2'
+        run: cargo fmt --all -- --check
+      - name: Verify formatting after applying rustfmt
+        if: github.ref == 'refs/heads/arena/8b8c58b7-matn-v2'
+        run: cargo fmt --all -- --check
+
+  test:
+    name: Workspace compile and tests
+    runs-on: ubuntu-latest
+    needs: [format, vendor-craft-libs]
+    if: >-
+      always() &&
+      needs.format.result == 'success' &&
+      (needs.vendor-craft-libs.result == 'success' || needs.vendor-craft-libs.result == 'skipped')
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refresh the reviewed branch after CI formatting and vendoring
+        if: github.ref == 'refs/heads/arena/8b8c58b7-matn-v2'
+        run: |
+          git fetch origin "${GITHUB_REF_NAME}"
+          git reset --hard "origin/${GITHUB_REF_NAME}"
+      - name: Install Rust 1.95
+        uses: dtolnay/rust-toolchain@1.95.0
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+      - name: Install LibreOffice for PDF smoke tests
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libreoffice-writer-nogui fonts-noto-core poppler-utils
+          soffice --version
+      - name: Compile and run all workspace tests
+        run: |
+          set +e
+          cargo test --workspace --all-targets --no-fail-fast >"$RUNNER_TEMP/ws-test.log" 2>&1
+          status=$?
+          if [ $status -ne 0 ]; then
+            python3 - "$RUNNER_TEMP/ws-test.log" <<'PY'
+          import pathlib, re, sys
+          raw = pathlib.Path(sys.argv[1]).read_bytes()
+          text = re.sub(r"\x1b\[[0-9;]*m", "", raw.decode("utf-8", errors="replace"))
+          lines = text.splitlines()
+          def esc(v):
+              return v.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print(f"::error::ws-test.log bytes={len(raw)} lines={len(lines)}")
+          errs = []
+          for i, ln in enumerate(lines):
+              st = ln.lstrip()
+              if st.startswith("error"):
+                  loc = None
+                  for j in range(i + 1, min(i + 6, len(lines))):
+                      m = re.match(r"\s*-->\s*(.+):(\d+):(\d+)", lines[j])
+                      if m:
+                          loc = m.groups()
+                          break
+                  errs.append((st.strip(), loc))
+          failed_indices = [i for i, ln in enumerate(lines) if re.match(r"test \S+ \.\.\. FAILED$", ln.strip())]
+          for msg, loc in errs[:15]:
+              if loc:
+                  f, l, c = loc
+                  print(f"::error file={f},line={l},col={c},title={esc(msg[:120])}::{esc(msg)}")
+              else:
+                  print(f"::error title={esc(msg[:120])}::{esc(msg)}")
+          for i in failed_indices[:15]:
+              label = lines[i].strip()
+              print(f"::error title={esc(label[:140])}::{esc(label)}")
+              lo, hi = max(0, i - 4), min(len(lines), i + 22)
+              for context in lines[lo:hi]:
+                  if context.strip():
+                      print(f"::notice::{esc(context.strip()[:220])}")
+          detail = [ln.strip() for ln in lines if re.match(r"^\[[a-z0-9_]+\] ", ln.strip())]
+          for d in detail[:25]:
+              print(f"::error title={esc(d[:140])}::{esc(d)}")
+          print(f"::error::{len(errs)} compiler/error lines, {len(failed_indices)} failed test(s)")
+          PY
+          fi
+          exit $status
+        env:
+          MATN_REQUIRE_LIBREOFFICE: "1"
+          MATN_PDF_SMOKE_DIR: ${{ runner.temp }}/matn-pdf-smoke
+      - name: Rasterize retained PDFs for visual review
+        if: always()
+        shell: bash
+        run: |
+          pdf_dir="$RUNNER_TEMP/matn-pdf-smoke"
+          preview_dir="$RUNNER_TEMP/matn-pdf-smoke-preview"
+          if [ -d "$pdf_dir" ]; then
+            mkdir -p "$preview_dir"
+            for pdf in "$pdf_dir"/*.pdf; do
+              [ -f "$pdf" ] || continue
+              name="$(basename "$pdf" .pdf)"
+              pdftoppm -png -r 110 "$pdf" "$preview_dir/$name"
+            done
+          fi
+      - name: Render original official templates as a LibreOffice baseline
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_dir="$GITHUB_WORKSPACE/crates/matn-templates/assets/templates/matn"
+          original_pdf="$RUNNER_TEMP/matn-original-template-pdf"
+          original_preview="$RUNNER_TEMP/matn-original-template-preview"
+          report="$RUNNER_TEMP/matn-original-template-report.txt"
+          mkdir -p "$original_pdf" "$original_preview"
+          : > "$report"
+          count=0
+          for docx in "$source_dir"/*.docx; do
+            key="$(basename "$docx" .docx)"
+            soffice --headless --convert-to pdf --outdir "$original_pdf" "$docx"
+            pdf="$original_pdf/$key.pdf"
+            test -s "$pdf"
+            pdftoppm -png -r 110 "$pdf" "$original_preview/$key"
+            pages="$(pdfinfo "$pdf" | awk -F: '/^Pages:/{gsub(/^ +/, "", $2); print $2}')"
+            fonts="$(pdffonts "$pdf" | awk 'NR > 2 && NF >= 7 { n++; if ($4 != "yes") bad++ } END { printf "%d/%d embedded", n-bad, n; if (n == 0 || bad > 0) exit 1 }')"
+            printf '%s | pages=%s | fonts=%s\n' "$key" "$pages" "$fonts" | tee -a "$report"
+            count=$((count + 1))
+          done
+          test "$count" -eq 17
+      - name: Upload DOCX/PDF visual QA artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: matn-p2-pdf-visual-qa
+          path: |
+            ${{ runner.temp }}/matn-pdf-smoke/*.pdf
+            ${{ runner.temp }}/matn-pdf-smoke-preview/*.png
+            ${{ runner.temp }}/matn-original-template-pdf/*.pdf
+            ${{ runner.temp }}/matn-original-template-preview/*.png
+            ${{ runner.temp }}/matn-original-template-report.txt
+            crates/matn-templates/assets/templates/matn/*.docx
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload resolved Matn lockfile
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: matn-cargo-lock
+          path: Cargo.lock
+          if-no-files-found: warn
+
+  platform-security:
+    name: Security backends compile (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    needs: format
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refresh the reviewed branch after formatting
+        if: github.ref == 'refs/heads/arena/8b8c58b7-matn-v2'
+        shell: bash
+        run: |
+          git fetch origin "${GITHUB_REF_NAME}"
+          git reset --hard "origin/${GITHUB_REF_NAME}"
+      - name: Install Rust 1.95
+        uses: dtolnay/rust-toolchain@1.95.0
+      - name: Cache platform dependencies
+        uses: Swatinem/rust-cache@v2
+      - name: Compile storage and services on native platform
+        run: cargo check -p matn-storage -p matn-services
+  vendor-craft-libs:
+    name: Complete the pinned Craft-libs closure
+    runs-on: ubuntu-latest
+    needs: format
+    if: github.ref == 'refs/heads/arena/8b8c58b7-matn-v2'
+    permissions:
+      contents: write
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refresh the reviewed branch after CI formatting
+        run: |
+          git fetch origin "${GITHUB_REF_NAME}"
+          git reset --hard "origin/${GITHUB_REF_NAME}"
+      - name: Install Python for the pinned vendor script
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Regenerate the exact Craft-libs dependency closure
+        run: bash scripts/vendor-craft-libs.sh
+      - name: Verify required document-core crates were copied
+        run: |
+          test -f vendor/craft-libs/crates/zip/Cargo.toml
+          test -f vendor/craft-libs/crates/docx/Cargo.toml
+          test -f vendor/craft-libs/crates/codepage/Cargo.toml
+          test -f vendor/craft-libs/crates/fonts-build/Cargo.toml
+          test -f vendor/craft-libs/crates/testkit/tests/log_foreign.rs
+          for crate in bzip2-rs krilla hayro hayro-interpret hayro-syntax hayro-jbig2 hayro-cmap hayro-postscript linesweeper vello_common vello_cpu kurbo skrifa; do
+            test -f "vendor/craft-libs/vendor/$crate/Cargo.toml"
+          done
+          test -f vendor/wordcraft/crates/ui-egui/../../../craft-libs/crates/fonts-build/Cargo.toml
+          grep -Fq 'path = "../../../craft-libs/crates/fonts-build"' vendor/wordcraft/crates/ui-egui/Cargo.toml
+      - name: Stage and commit any missing pinned vendor crates
+        run: |
+          git add -A -- vendor/craft-libs vendor/wordcraft/Cargo.toml vendor/wordcraft/crates/ui-egui/Cargo.toml
+          if git diff --cached --quiet -- vendor/craft-libs vendor/wordcraft/Cargo.toml vendor/wordcraft/crates/ui-egui/Cargo.toml; then
+            echo "Craft-libs vendor tree is complete."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "build(vendor): complete pinned Craft-libs closure [skip ci]"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+
+  document-core:
+    name: Vendored WordCraft document core
+    runs-on: ubuntu-latest
+    needs: vendor-craft-libs
+    if: >-
+      always() &&
+      (needs.vendor-craft-libs.result == 'success' || needs.vendor-craft-libs.result == 'skipped')
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refresh the reviewed branch after vendoring
+        if: github.ref == 'refs/heads/arena/8b8c58b7-matn-v2'
+        run: |
+          git fetch origin "${GITHUB_REF_NAME}"
+          git reset --hard "origin/${GITHUB_REF_NAME}"
+      - name: Install Rust 1.95
+        uses: dtolnay/rust-toolchain@1.95.0
+      - name: Cache WordCraft Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            apps/matn-desktop -> apps/matn-desktop/target
+            vendor/wordcraft -> vendor/wordcraft/target
+      - name: Check the selected document engine crates
+        run: >
+          cargo check
+          --manifest-path vendor/wordcraft/Cargo.toml
+          -p wordcraft-geom
+          -p wordcraft-doc
+          -p wordcraft-fonts
+          -p wordcraft-layout
+          -p wordcraft-docx
+          -p wordcraft-formats
+          -p wordcraft-render
+          -p wordcraft-pdf
+          -p wordcraft-engine
+      # Compile coverage for the remaining Phase-2 shell crates.
+      # zotero/mcp stay frozen (ADR-005) and are not selected.
+      # Compiler errors are mirrored as workflow annotations so they
+      # stay readable without downloading the raw job log.
+      - name: Check the UI shell crates
+        run: |
+          set +e
+          cargo check \
+            --manifest-path vendor/wordcraft/Cargo.toml \
+            -p wordcraft-control-key \
+            -p wordcraft-docbin \
+            -p wordcraft-validate \
+            -p wordcraft-ui-egui \
+            -p wordcraft-cli \
+            -p wordcraft >"$RUNNER_TEMP/ui-check.log" 2>&1
+          status=$?
+          if [ $status -ne 0 ]; then
+            python3 - "$RUNNER_TEMP/ui-check.log" <<'PY'
+          import pathlib, re, sys
+          raw = pathlib.Path(sys.argv[1]).read_bytes()
+          text = re.sub(r"\x1b\[[0-9;]*m", "", raw.decode("utf-8", errors="replace"))
+          lines = text.splitlines()
+          def esc(v):
+              return v.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print(f"::error::ui-check.log bytes={len(raw)} lines={len(lines)}")
+          for ln in lines[:5]:
+              if ln.strip():
+                  print(f"::error::log-head: {esc(ln.strip()[:160])}")
+                  break
+          errs = []
+          for i, ln in enumerate(lines):
+              if ln.lstrip().startswith("error"):
+                  loc = None
+                  for j in range(i + 1, min(i + 6, len(lines))):
+                      m = re.match(r"\s*-->\s*(.+):(\d+):(\d+)", lines[j])
+                      if m:
+                          loc = m.groups()
+                          break
+                  errs.append((ln.strip(), loc))
+          for msg, loc in errs[:20]:
+              if loc:
+                  f, l, c = loc
+                  print(f"::error file={f},line={l},col={c},title={esc(msg[:120])}::{esc(msg)}")
+              else:
+                  print(f"::error title={esc(msg[:120])}::{esc(msg)}")
+          print(f"::error::{len(errs)} cargo error(s) total (first {min(20, len(errs))} annotated)")
+          PY
+          fi
+          exit $status
+      - name: Check the Matn desktop host
+        run: cargo check --manifest-path apps/matn-desktop/Cargo.toml
+      - name: Test the Matn desktop command host
+        run: cargo test --manifest-path apps/matn-desktop/Cargo.toml --lib
+      - name: Upload resolved Matn desktop lockfile
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: matn-desktop-cargo-lock
+          path: apps/matn-desktop/Cargo.lock
+          if-no-files-found: warn
+      - name: Upload resolved WordCraft lockfile
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wordcraft-cargo-lock
+          path: vendor/wordcraft/Cargo.lock
+          if-no-files-found: warn

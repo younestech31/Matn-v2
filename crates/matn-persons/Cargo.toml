@@ -1,0 +1,10 @@
+[package]
+name = "matn-persons"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Persons/vehicles registry entity tags and party paragraphs (port of persons.py)"
+
+[dependencies]
+matn-arabic = { workspace = true }
