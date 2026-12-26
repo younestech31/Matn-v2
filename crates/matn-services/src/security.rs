@@ -1912,6 +1912,44 @@ mod tests {
     }
 
     #[test]
+    fn auto_vault_setup_refuses_existing_offices_before_touching_os_store() {
+        let conn = matn_storage::open_memory().unwrap();
+        let root = tempdir("auto-vault-existing");
+        let vault = Vault::plain(&root).unwrap();
+        let mut keyring = Keyring::new();
+
+        assert!(setup_auto_vault(&conn, &mut keyring, &vault, false, "local").is_err());
+        assert!(!keyring.configured(&conn).unwrap());
+        assert!(setting_get(&conn, AUTO_VAULT_ID, None).unwrap().is_none());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn auto_vault_pending_state_fails_closed_on_startup() {
+        let conn = matn_storage::open_memory().unwrap();
+        setting_set(
+            &conn,
+            AUTO_VAULT_ID,
+            "0123456789abcdef0123456789abcdef",
+        )
+        .unwrap();
+        setting_set(&conn, AUTO_VAULT_STATE, "pending").unwrap();
+        let mut keyring = Keyring::new();
+
+        assert!(unlock_auto_vault(&conn, &mut keyring).is_err());
+        assert!(!keyring.unlocked());
+    }
+
+    #[test]
+    fn automatic_recovery_code_cannot_be_read_while_locked_or_unconfigured() {
+        let conn = matn_storage::open_memory().unwrap();
+        let keyring = Keyring::new();
+        assert!(auto_recovery_code(&conn, &keyring).is_err());
+        assert!(ack_auto_recovery(&conn, &keyring).is_err());
+    }
+
+    #[test]
     fn health_report_shape() {
         let conn = matn_storage::open_memory().unwrap();
         let root = tempdir("health");
