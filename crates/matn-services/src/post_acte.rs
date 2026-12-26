@@ -16,7 +16,7 @@ use crate::approval::{advance, evaluate};
 use crate::numbering::require_depot;
 use matn_domain::lifecycle::State;
 use matn_storage::audit::{
-    append as audit_append, entries as audit_entries, verify_chain, VaultState,
+    append_with_vault as audit_append_with_vault, entries as audit_entries, verify_chain,
 };
 use matn_storage::error::{Result, StorageError};
 use matn_storage::json::{stringify_pretty, JsonValue};
@@ -132,15 +132,15 @@ pub fn record_registration(
             created_at: matn_storage::utcnow(),
         },
     )?;
-    audit_append(
+    audit_append_with_vault(
         conn,
+        vault,
         actor,
         "integration.registration",
         "acte",
         &acte.id.to_string(),
         &format!("{ref_no} {office_name}"),
         "REQ-LEG-01",
-        VaultState::Open,
     )?;
     try_advance(conn, vault, wc_root, depot_id, State::Registered, actor);
     Ok(ref_id)
@@ -174,15 +174,15 @@ pub fn record_publication(
             created_at: matn_storage::utcnow(),
         },
     )?;
-    audit_append(
+    audit_append_with_vault(
         conn,
+        vault,
         actor,
         "integration.publication",
         "acte",
         &acte.id.to_string(),
         &format!("{ref_no} {conservancy}"),
         "REQ-LEG-01",
-        VaultState::Open,
     )?;
     try_advance(conn, vault, wc_root, depot_id, State::Published, actor);
     Ok(ref_id)
@@ -214,15 +214,15 @@ pub fn deliver(
             note: note.to_string(),
         },
     )?;
-    audit_append(
+    audit_append_with_vault(
         conn,
+        vault,
         actor,
         "delivery.register",
         "acte",
         &acte.id.to_string(),
         &format!("{doc_kind} → {recipient}"),
         "REQ-LEG-01",
-        VaultState::Open,
     )?;
     try_advance(conn, vault, wc_root, depot_id, State::Delivered, actor);
     Ok(delivery_id)
@@ -541,8 +541,9 @@ pub fn delivery_receipt(
         },
     )?;
     let sha16 = &stored.sha256[..16.min(stored.sha256.len())];
-    audit_append(
+    audit_append_with_vault(
         conn,
+        vault,
         actor,
         if print_no == 1 {
             "delivery.receipt"
@@ -553,7 +554,6 @@ pub fn delivery_receipt(
         &acte.id.to_string(),
         &format!("delivery={delivery_id} print_no={print_no} sha256={sha16}"),
         "REQ-LEG-01",
-        VaultState::Open,
     )?;
 
     let mut outcome = DeliveryReceiptOutcome {
@@ -577,8 +577,9 @@ pub fn delivery_receipt(
         let pdf = render_receipt_pdf(&meta)?;
         let renderer = "receipt-a4";
         let faithful = true;
-        audit_append(
+        audit_append_with_vault(
             conn,
+            vault,
             actor,
             "delivery.receipt_pdf",
             "acte",
@@ -588,7 +589,6 @@ pub fn delivery_receipt(
                 faithful as u8
             ),
             "REQ-LEG-04",
-            VaultState::Open,
         )?;
         outcome.pdf_sha256 = Some(matn_domain::sha256_hex(&pdf));
         outcome.pdf_bytes = Some(pdf.len());
@@ -950,15 +950,15 @@ pub fn archive_package(
         },
     )?;
     let sha16 = manifest_sha.chars().take(16).collect::<String>();
-    audit_append(
+    audit_append_with_vault(
         conn,
+        vault,
         actor,
         "archive.package",
         "acte",
         &acte.id.to_string(),
         &format!("folder={folder} files={} manifest={sha16}", manifest.len()),
         "REQ-DOC-01",
-        VaultState::Open,
     )?;
     try_advance(conn, vault, wc_root, depot_id, State::Archived, actor);
 

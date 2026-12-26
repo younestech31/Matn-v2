@@ -16,7 +16,7 @@
 
 use crate::numbering::{require_depot, set_state_mirrored};
 use matn_domain::lifecycle::State;
-use matn_storage::audit::{append as audit_append, VaultState};
+use matn_storage::audit::append_with_vault as audit_append_with_vault;
 use matn_storage::error::{Result, StorageError};
 use matn_storage::repos::{actes, drafts, misc};
 use matn_storage::vault::Vault;
@@ -126,7 +126,7 @@ fn require_approved_acte_template(conn: &Connection, vault: &Vault, depot_id: i6
 fn set_exported_maybe(conn: &Connection, depot_id: i64, actor: &str) -> Result<()> {
     let depot = require_depot(conn, depot_id)?;
     if depot.state == State::Approved.code() || depot.state == State::Indexed.code() {
-        set_state_mirrored(conn, depot_id, State::Exported.code(), actor, "تصدير")?;
+        set_state_mirrored(conn, vault, depot_id, State::Exported.code(), actor, "تصدير")?;
     }
     Ok(())
 }
@@ -231,15 +231,15 @@ pub fn export_document(
     if !idem_key.is_empty() {
         if let Some(existing) = misc::generated_by_idem(conn, idem_key)? {
             if existing.depot_id == depot_id {
-                audit_append(
+                audit_append_with_vault(
                     conn,
+                    vault,
                     actor,
                     "file.export.idem_key",
                     "acte",
                     &acte.id.to_string(),
                     &format!("key={idem_key} reuse uuid={}", existing.uuid),
                     "REQ-OPS-01",
-                    VaultState::Open,
                 )?;
                 return Ok(outcome_from_row(
                     &existing,
@@ -256,15 +256,15 @@ pub fn export_document(
     if idem_key.is_empty() {
         for existing in misc::generated_for_depot(conn, depot_id, Some("official"))? {
             if existing.sha256 == digest && existing.doc_type == key {
-                audit_append(
+                audit_append_with_vault(
                     conn,
+                    vault,
                     actor,
                     "file.export.idempotent",
                     "acte",
                     &acte.id.to_string(),
                     &format!("{template_key} reuse uuid={}", existing.uuid),
                     "REQ-OPS-01",
-                    VaultState::Open,
                 )?;
                 set_exported_maybe(conn, depot_id, actor)?;
                 return Ok(outcome_from_row(&existing, &key, summary, true, None));
@@ -300,15 +300,15 @@ pub fn export_document(
         },
     )?;
     let sha16 = &stored.sha256[..16.min(stored.sha256.len())];
-    audit_append(
+    audit_append_with_vault(
         conn,
+        vault,
         actor,
         "file.export",
         "acte",
         &acte.id.to_string(),
         &format!("{template_key} uuid={} sha256={sha16}…", stored.uuid),
         "REQ-SEC-01",
-        VaultState::Open,
     )?;
     set_exported_maybe(conn, depot_id, actor)?;
     Ok(ExportOutcome {
@@ -488,8 +488,9 @@ pub fn export_pdf(
             && existing.doc_type == pdf_doc_type
             && existing.template_key == row.template_key
         {
-            audit_append(
+            audit_append_with_vault(
                 conn,
+                vault,
                 actor,
                 "file.pdf.idempotent",
                 entity,
@@ -499,7 +500,6 @@ pub fn export_pdf(
                     faithful as u8, existing.uuid
                 ),
                 "REQ-OPS-01",
-                VaultState::Open,
             )?;
             return Ok(PdfExportOutcome {
                 id: existing.id,
@@ -539,8 +539,9 @@ pub fn export_pdf(
             idem_key: String::new(),
         },
     )?;
-    audit_append(
+    audit_append_with_vault(
         conn,
+        vault,
         actor,
         "file.pdf",
         entity,
@@ -550,7 +551,6 @@ pub fn export_pdf(
             faithful as u8, official_only as u8, stored.uuid
         ),
         "REQ-SEC-01",
-        VaultState::Open,
     )?;
     Ok(PdfExportOutcome {
         id: file_id,
@@ -752,6 +752,7 @@ mod tests {
         approve(conn, vault, &wc_root(base), depot_id, "local", "").unwrap();
         index_acte(
             conn,
+            vault,
             depot_id,
             &IndexOptions {
                 act_date: Some("2026-03-04".to_string()),

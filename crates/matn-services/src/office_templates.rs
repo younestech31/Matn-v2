@@ -13,7 +13,7 @@
 //! previous template untouched.
 
 use crate::docx_engine::{parse_xml, zip_entry_data, zip_read_entries, ClauseText, Element, Node};
-use matn_storage::audit::{append as audit_append, VaultState};
+use matn_storage::audit::append_with_vault as audit_append_with_vault;
 use matn_storage::error::{Result, StorageError};
 use matn_storage::json::JsonValue;
 use matn_storage::repos::misc;
@@ -594,15 +594,15 @@ pub fn import_office_template(
     require_official(key)?;
     let report = validate_office_template(key, payload)?;
     if !report.ok {
-        audit_append(
+        audit_append_with_vault(
             conn,
+            vault,
             actor,
             "office_template.rejected",
             "system",
             "0",
             &format!("{key} problems={}", report.problems.len()),
             "REQ-TPL-02",
-            VaultState::Open,
         )?;
         return Err(msg(format!(
             "لم يُفعَّل القالب لأنه لم يجتز الفحص؛ بقي القالب السابق كما هو: {}",
@@ -622,15 +622,15 @@ pub fn import_office_template(
     );
     save_office_records(conn, &records)?;
     let digest16: String = digest.chars().take(16).collect();
-    audit_append(
+    audit_append_with_vault(
         conn,
+        vault,
         actor,
         "office_template.import",
         "system",
         "0",
         &format!("{key} sha256={digest16}…"),
         "REQ-TPL-02",
-        VaultState::Open,
     )?;
     Ok(OfficeTemplateImport {
         key: key.to_string(),
@@ -653,15 +653,15 @@ pub fn restore_default_template(
     if records.remove(key).is_some() {
         save_office_records(conn, &records)?;
         vault.delete(&office_rel_path(key))?;
-        audit_append(
+        audit_append_with_vault(
             conn,
+            vault,
             actor,
             "office_template.restore",
             "system",
             "0",
             &format!("{key} → default"),
             "REQ-TPL-02",
-            VaultState::Open,
         )?;
     }
     office_template_status(conn, vault, key)

@@ -14,18 +14,18 @@
 //!   build), so `require_active_license` returns the paused verdict;
 //!   activate/deactivate/activation-request fail cleanly until the
 //!   LicenseManager port lands.
-//! * Audit details are sealed by this service's audit helper when
-//!   the keyring is unlocked (the storage append itself is key-less);
-//!   entries written by other services through `audit_append`
-//!   directly remain plain — a storage-port gap to close centrally.
+//! * Audit sealing is centralized in storage
+//!   (`append_with_vault` / `append_with_keyring`): every service
+//!   writes through those paths, so details are sealed whenever
+//!   the vault/keyring is unlocked and blanked under locked rules.
 //! * `FROZEN_BUILD` is a build flag here (false in dev), mirroring
 //!   `licensing.is_frozen_build()`; the shipped single-user build
 //!   sets it true, which disables users/RBAC entirely.
 
 use matn_domain::lifecycle::Actor;
 use matn_storage::audit::{
-    append as audit_append, entries as audit_entries_raw, verify_chain as audit_verify_chain,
-    VaultState,
+    append_with_keyring as audit_append_with_keyring, entries as audit_entries_raw,
+    verify_chain as audit_verify_chain,
 };
 use matn_storage::classify::{NO_PII_TABLES, PII_COLUMNS};
 use matn_storage::crypto::{
@@ -115,14 +115,6 @@ fn str_arr(values: &[String]) -> JsonValue {
     JsonValue::Array(values.iter().map(|v| s(v)).collect())
 }
 
-/// Audit state for writes: locked vaults may only record safe actions.
-fn state_of(conn: &Connection, keyring: &Keyring) -> VaultState {
-    match keyring.configured(conn) {
-        Ok(true) if !keyring.unlocked() => VaultState::Locked,
-        _ => VaultState::Open,
-    }
-}
-
 fn audit(
     conn: &Connection,
     keyring: &Keyring,
@@ -133,18 +125,11 @@ fn audit(
     detail: &str,
     req_ref: &str,
 ) -> Result<i64> {
-    // The storage append is key-less, so (as the reference audit repo
-    // does) the detail is sealed here before it is stored; the chain
-    // hash then covers the stored form and verifies while locked.
-    let state = state_of(conn, keyring);
-    let stored = if state == VaultState::Open && keyring.unlocked() && !detail.is_empty() {
-        keyring.encrypt_text(detail, "audit_log.detail")?
-    } else {
-        detail.to_string()
-    };
-    audit_append(
-        conn, actor, action, entity, entity_id, &stored, req_ref, state,
-    )
+    // Centralized in storage (`append_with_keyring`): sealed when
+    // the keyring is unlocked, plain with no keyring configured,
+    // blanked under locked rules while locked. The chain hash
+    // covers the stored form in every state.
+    audit_append_with_keyring(conn, keyring, actor, action, entity, entity_id, detail, req_ref)
 }
 
 // ---------------------------------------------------------------------------
@@ -267,15 +252,15 @@ pub fn unlock_encryption(
         }
         Err(e) => {
             // Recorded while still locked: safe-action list allows it.
-            let _ = audit_append(
+            let _ = audit_append_with_keyring(
                 conn,
+                keyring,
                 actor,
                 "crypto.unlock_failed",
                 "system",
                 "0",
                 "wrong passphrase",
                 "REQ-SEC-06",
-                VaultState::Locked,
             );
             Err(e)
         }

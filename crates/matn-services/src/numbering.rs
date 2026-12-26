@@ -15,7 +15,8 @@ use matn_domain::chain::{
 use matn_domain::lifecycle::{Actor, GateContext, Lifecycle, State};
 use matn_domain::numbering::{assign as domain_assign, Numbering};
 use matn_domain::signing::{resolve_signing_date, SigningDateEntry};
-use matn_storage::audit::{append as audit_append, VaultState};
+use matn_storage::audit::append_with_vault as audit_append_with_vault;
+use matn_storage::vault::Vault;
 use matn_storage::error::{Result, StorageError};
 use matn_storage::numbering::{all_heads, head as head_of, seal_acte};
 use matn_storage::repos::{actes, depots, drafts, misc};
@@ -61,6 +62,7 @@ pub(crate) fn require_depot(conn: &Connection, depot_id: i64) -> Result<depots::
 /// `state.transition` audit (reference `_set_state`).
 pub(crate) fn set_state_mirrored(
     conn: &Connection,
+    vault: &Vault,
     depot_id: i64,
     target: &str,
     actor_label: &str,
@@ -74,15 +76,15 @@ pub(crate) fn set_state_mirrored(
     let detail = format!("{} → {} {}", depot.state, target, reason)
         .trim()
         .to_string();
-    audit_append(
+    audit_append_with_vault(
         conn,
+        vault,
         actor_label,
         "state.transition",
         "depot",
         &depot_id.to_string(),
         &detail,
         "REQ-STATE-01",
-        VaultState::Open,
     )?;
     Ok(())
 }
@@ -125,7 +127,7 @@ fn effective_act_date(
     Ok(now.chars().take(10).collect())
 }
 
-pub fn index_acte(conn: &Connection, depot_id: i64, opts: &IndexOptions) -> Result<actes::ActeRow> {
+pub fn index_acte(conn: &Connection, vault: &Vault, depot_id: i64, opts: &IndexOptions) -> Result<actes::ActeRow> {
     let actor_label = if opts.actor.is_empty() {
         "local"
     } else {
@@ -220,8 +222,9 @@ pub fn index_acte(conn: &Connection, depot_id: i64, opts: &IndexOptions) -> Resu
     let (seq, prev, digest) = seal_acte(conn, year, num, bis, &effective_date, &repertoire)?;
     actes::set_chain(conn, acte_id, &prev, &digest, seq)?;
     let head_acts = head_of(conn, year)?.map(|h| h.acts).unwrap_or(0);
-    audit_append(
+    audit_append_with_vault(
         conn,
+        vault,
         "local",
         "numbering.chain",
         "acte",
@@ -231,22 +234,21 @@ pub fn index_acte(conn: &Connection, depot_id: i64, opts: &IndexOptions) -> Resu
             &digest.chars().take(16).collect::<String>()
         ),
         "REQ-NUM-01",
-        VaultState::Open,
     )?;
 
     depots::set_indexed(conn, depot_id, None)?;
     drafts::bind_acte(conn, depot_id, acte_id)?;
     misc::generated_bind_acte(conn, depot_id, acte_id)?;
-    set_state_mirrored(conn, depot_id, State::Indexed.code(), actor_label, "فهرسة")?;
-    audit_append(
+    set_state_mirrored(conn, vault, depot_id, State::Indexed.code(), actor_label, "فهرسة")?;
+    audit_append_with_vault(
         conn,
+        vault,
         actor_label,
         "acte.index",
         "acte",
         &acte_id.to_string(),
         &format!("repertoire={repertoire}"),
         "REQ-NUM-01",
-        VaultState::Open,
     )?;
 
     actes::get(conn, acte_id)?.ok_or_else(|| msg("تعذر قراءة العقد المفهرس"))
@@ -285,6 +287,13 @@ mod tests {
     use matn_storage::open_memory;
     use matn_storage::repos::depots as drepo;
 
+    fn plain_vault() -> Vault {
+        Vault::plain(
+            std::env::temp_dir().join(format!("matn-numbering-test-vault-{}", std::process::id())),
+        )
+        .unwrap()
+    }
+
     fn seed_depot(conn: &Connection, id: i64, approved: bool, state: &str) {
         conn.execute(
             "INSERT INTO type_acte(id, label_ar) VALUES(1, 'بيع عقار') ON CONFLICT(id) DO NOTHING",
@@ -317,14 +326,14 @@ mod tests {
         let conn = open_memory().unwrap();
         seed_depot(&conn, 1, false, "DRAFTED");
         // Unapproved → refused.
-        assert!(index_acte(&conn, 1, &opts("2026-03-04")).is_err());
+        assert!(index_acte(&conn, &plain_vault(), 1, &opts("2026-03-04")).is_err());
 
         conn.execute(
             "UPDATE depot SET is_approved = 1, state = 'APPROVED' WHERE id = 1",
             [],
         )
         .unwrap();
-        let acte = index_acte(&conn, 1, &opts("2026-03-04")).unwrap();
+        let acte = index_acte(&conn, &plain_vault(), 1, &opts("2026-03-04")).unwrap();
         assert_eq!(acte.num, 1);
         assert_eq!(acte.year, 2026);
         assert_eq!(acte.repertoire, "1/2026");
@@ -340,12 +349,12 @@ mod tests {
         assert_eq!(depot.state, "INDEXED");
 
         // Re-indexing the same depot is refused.
-        assert!(index_acte(&conn, 1, &opts("2026-03-04")).is_err());
+        assert!(index_acte(&conn, &plain_vault(), 1, &opts("2026-03-04")).is_err());
 
         // Second depot continues the GLOBAL chain (seq 2, prev = first hash)
         // and gets the next yearly number.
         seed_depot(&conn, 2, true, "APPROVED");
-        let acte2 = index_acte(&conn, 2, &opts("2026-03-05")).unwrap();
+        let acte2 = index_acte(&conn, &plain_vault(), 2, &opts("2026-03-05")).unwrap();
         assert_eq!(acte2.num, 2);
         assert_eq!(acte2.chain_seq, 2);
         assert_eq!(acte2.chain_prev, acte.chain_hash);
@@ -374,13 +383,13 @@ mod tests {
 
         let mut first = opts("2026-03-04");
         first.requested_num = Some(1);
-        let a1 = index_acte(&conn, 1, &first).unwrap();
+        let a1 = index_acte(&conn, &plain_vault(), 1, &first).unwrap();
         assert_eq!(a1.repertoire, "1/2026");
 
         // Duplicate refused while allow_duplicate is off (office default).
         let mut dup = opts("2026-03-05");
         dup.requested_num = Some(1);
-        assert!(index_acte(&conn, 2, &dup).is_err());
+        assert!(index_acte(&conn, &plain_vault(), 2, &dup).is_err());
 
         // Turn the office duplicate policy on: bis variant is assigned.
         misc::save_office(
@@ -391,7 +400,7 @@ mod tests {
             },
         )
         .unwrap();
-        let a2 = index_acte(&conn, 2, &dup).unwrap();
+        let a2 = index_acte(&conn, &plain_vault(), 2, &dup).unwrap();
         assert_eq!(a2.num, 1);
         assert_eq!(a2.bis, 1);
         assert_ne!(a2.repertoire, a1.repertoire);
@@ -414,7 +423,7 @@ mod tests {
         )
         .unwrap();
         // Not enforced → informational only, indexing proceeds.
-        assert!(index_acte(&conn, 1, &opts("2026-03-04")).is_ok());
+        assert!(index_acte(&conn, &plain_vault(), 1, &opts("2026-03-04")).is_ok());
 
         let conn2 = open_memory().unwrap();
         seed_depot(&conn2, 1, true, "APPROVED");
@@ -425,7 +434,7 @@ mod tests {
             )
             .unwrap();
         misc::setting_set(&conn2, "docs.enforce_type.1", "1").unwrap();
-        let err = index_acte(&conn2, 1, &opts("2026-03-04"))
+        let err = index_acte(&conn2, &plain_vault(), 1, &opts("2026-03-04"))
             .unwrap_err()
             .to_string();
         assert!(err.contains("لا يمكن الفهرسة"), "unexpected error: {err}");
@@ -468,7 +477,7 @@ mod tests {
         .unwrap();
         let mut o = opts("");
         o.act_date = None;
-        let acte = index_acte(&conn, 1, &o).unwrap();
+        let acte = index_acte(&conn, &plain_vault(), 1, &o).unwrap();
         assert_eq!(acte.act_date, "2026-02-02");
         assert_eq!(acte.year, 2026);
     }

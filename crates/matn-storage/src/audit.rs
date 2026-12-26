@@ -11,8 +11,10 @@
 //! detail is sealed at rest when a keyring is attached; the chain
 //! stays verifiable from disk either way.
 
+use crate::crypto::{seal_cell, Keyring};
 use crate::error::{Result, StorageError};
 use crate::utcnow;
+use crate::vault::{Vault, VaultMode};
 use matn_domain::chain::{audit_entry_hash, AuditEntry, GENESIS};
 use rusqlite::{params, Connection, OptionalExtension};
 
@@ -86,6 +88,68 @@ pub fn append(
 }
 
 /// Append with an explicit timestamp (tests / imported history).
+/// Append through the vault: the detail is sealed with the vault DEK
+/// when the vault is sealed (AAD `audit_log.detail`, exactly like
+/// every other classified cell), stored plain when no encryption is
+/// configured, and recorded under the locked rules (safe actions
+/// only, blanked detail) when the vault is locked. This is the one
+/// write path services should use — the chain hash always covers
+/// the stored form, so verification works in every state.
+pub fn append_with_vault(
+    conn: &Connection,
+    vault: &Vault,
+    actor: &str,
+    action: &str,
+    entity: &str,
+    entity_id: &str,
+    detail: &str,
+    req_ref: &str,
+) -> Result<i64> {
+    match vault.mode() {
+        VaultMode::Locked => append(
+            conn, actor, action, entity, entity_id, detail, req_ref, VaultState::Locked,
+        ),
+        VaultMode::Sealed(dek) => {
+            let stored = seal_cell(dek, "audit_log", "detail", detail)?;
+            append(
+                conn, actor, action, entity, entity_id, &stored, req_ref, VaultState::Open,
+            )
+        }
+        VaultMode::Plain => append(
+            conn, actor, action, entity, entity_id, detail, req_ref, VaultState::Open,
+        ),
+    }
+}
+
+/// Append through the keyring (engine paths that hold a keyring
+/// rather than a vault handle, e.g. unlock/lock flows). Same
+/// sealing policy as [`append_with_vault`].
+pub fn append_with_keyring(
+    conn: &Connection,
+    keyring: &Keyring,
+    actor: &str,
+    action: &str,
+    entity: &str,
+    entity_id: &str,
+    detail: &str,
+    req_ref: &str,
+) -> Result<i64> {
+    if keyring.configured(conn)? && !keyring.unlocked() {
+        return append(
+            conn, actor, action, entity, entity_id, detail, req_ref, VaultState::Locked,
+        );
+    }
+    let stored = if keyring.unlocked() {
+        let dek = keyring.require_unlocked()?;
+        seal_cell(&dek, "audit_log", "detail", detail)?
+    } else {
+        detail.to_string()
+    };
+    append(
+        conn, actor, action, entity, entity_id, &stored, req_ref, VaultState::Open,
+    )
+}
+
 pub fn append_at(
     conn: &Connection,
     at: &str,
@@ -246,5 +310,57 @@ mod tests {
         assert_eq!(rows[0].entity, "locked-vault");
         assert_eq!(rows[0].detail, "");
         assert!(verify_chain(&conn).unwrap().0);
+    }
+
+    #[test]
+    fn append_with_vault_seals_detail() {
+        use crate::crypto::{is_sealed_text, open_cell, random_bytes};
+        let conn = open_memory().unwrap();
+        let dek = random_bytes(32);
+        let root =
+            std::env::temp_dir().join(format!("matn-audit-test-{}", std::process::id()));
+        let vault = crate::vault::Vault::sealed(&root, dek.clone()).unwrap();
+        append_with_vault(
+            &conn,
+            &vault,
+            "local",
+            "depot.create",
+            "depot",
+            "1",
+            "أحمد بن يوسف",
+            "REQ-DEP-01",
+        )
+        .unwrap();
+        let rows = all_in_order(&conn).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_ne!(rows[0].detail, "أحمد بن يوسف");
+        assert!(is_sealed_text(&rows[0].detail), "stored detail must be sealed");
+        assert_eq!(
+            open_cell(&dek, "audit_log", "detail", &rows[0].detail).unwrap(),
+            "أحمد بن يوسف"
+        );
+        assert!(verify_chain(&conn).unwrap().0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn append_with_vault_locked_rules() {
+        let conn = open_memory().unwrap();
+        let root = std::env::temp_dir()
+            .join(format!("matn-audit-locked-{}", std::process::id()));
+        let vault = crate::vault::Vault::locked(&root).unwrap();
+        let err = append_with_vault(
+            &conn, &vault, "local", "depot.create", "depot", "1", "x", "",
+        )
+        .unwrap_err();
+        assert!(matches!(err, StorageError::Locked(_)));
+        append_with_vault(
+            &conn, &vault, "local", "crypto.unlock", "system", "0", "ok", "REQ-SEC-06",
+        )
+        .unwrap();
+        let rows = all_in_order(&conn).unwrap();
+        assert_eq!(rows[0].detail, "");
+        assert!(verify_chain(&conn).unwrap().0);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

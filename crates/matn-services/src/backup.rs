@@ -18,7 +18,7 @@
 //!   headers.
 
 use crate::docx_engine::{crc32, zip_entry_data, zip_read_entries, ZipEntry};
-use matn_storage::audit::{append as audit_append, VaultState};
+use matn_storage::audit::append_with_vault as audit_append_with_vault;
 use matn_storage::crypto::{
     b64_decode, is_sealed, pack_backup_container, unpack_backup_container, Keyring,
     KDF_ITERATIONS_DEFAULT, MAGIC_BACKUP, SETTINGS_ENABLED, SETTINGS_KDF, SETTINGS_SALT,
@@ -332,8 +332,9 @@ pub fn backup(
         .file_name()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
-    audit_append(
+    audit_append_with_vault(
         conn,
+        vault,
         actor,
         "system.backup",
         "system",
@@ -343,7 +344,6 @@ pub fn backup(
             encrypted as u8
         ),
         "REQ-OPS-01",
-        VaultState::Open,
     )?;
     Ok(BackupOutcome {
         path: dest.to_string_lossy().into_owned(),

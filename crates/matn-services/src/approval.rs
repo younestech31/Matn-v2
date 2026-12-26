@@ -21,7 +21,7 @@ use matn_domain::fingerprint::{
 };
 use matn_domain::lifecycle::{Actor, GateContext, GateResult, Lifecycle, State};
 use matn_domain::signing::{resolve_signing_date, SigningDateEntry};
-use matn_storage::audit::{append as audit_append, VaultState};
+use matn_storage::audit::append_with_vault as audit_append_with_vault;
 use matn_storage::error::{Result, StorageError};
 use matn_storage::json::JsonValue;
 use matn_storage::repos::{actes, depots, drafts, misc, persons};
@@ -507,18 +507,18 @@ pub fn advance(
                 gate.reasons.join(" | ")
             )));
         }
-        audit_append(
+        audit_append_with_vault(
             conn,
+            vault,
             &actor_obj.label(),
             "state.override",
             "depot",
             &depot_id.to_string(),
             &format!("{} → {}: {}", depot.state, target, reason),
             "REQ-AUD-01",
-            VaultState::Open,
         )?;
     }
-    set_state_mirrored(conn, depot_id, target, &actor_obj.label(), reason)
+    set_state_mirrored(conn, vault, depot_id, target, &actor_obj.label(), reason)
 }
 
 // ---------------------------------------------------------------------------
@@ -671,21 +671,22 @@ pub fn approve(
     depots::set_approved(conn, depot_id, None)?;
     set_state_mirrored(
         conn,
+        vault,
         depot_id,
         State::Approved.code(),
         &Actor::new(signer).label(),
         &att.number,
     )?;
     let sha16 = &stored.sha256[..16.min(stored.sha256.len())];
-    audit_append(
+    audit_append_with_vault(
         conn,
+        vault,
         &Actor::new(signer).label(),
         "acte.attest",
         "depot",
         &depot_id.to_string(),
         &format!("{} sha256={sha16}…", att.number),
         "REQ-VER-01",
-        VaultState::Open,
     )?;
 
     let attestation = misc::attestation_by_depot(conn, depot_id)?

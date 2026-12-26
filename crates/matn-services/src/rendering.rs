@@ -602,6 +602,7 @@ mod tests {
         seed_person(&conn);
         let depot_id = create_depot(
             &conn,
+            &Vault::plain(std::env::temp_dir().join("matn-rendering-test-vault")).unwrap(),
             "أحمد بن يوسف",
             "محمد الأمين",
             "بيع عقار",
@@ -686,6 +687,7 @@ mod tests {
         let conn = open_memory().unwrap();
         let depot_id = create_depot(
             &conn,
+            &Vault::plain(std::env::temp_dir().join("matn-rendering-test-vault")).unwrap(),
             "أ",
             "ب",
             "بيع",

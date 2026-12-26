@@ -38,7 +38,8 @@ pub mod time;
 pub mod vault;
 
 pub use audit::{
-    append as audit_append, entries as audit_entries, for_entity as audit_for_entity,
+    append as audit_append, append_with_keyring as audit_append_with_keyring,
+    append_with_vault as audit_append_with_vault, entries as audit_entries, for_entity as audit_for_entity,
     verify_chain as audit_verify_chain, VaultState,
 };
 pub use error::{Result as StorageResult, StorageError};

@@ -11,7 +11,7 @@ use crate::approval::{draft_exclusions, resolve_signing, working_copy_status};
 use crate::numbering::{require_depot, set_state_mirrored};
 use matn_domain::lifecycle::State;
 use matn_domain::signing::ResolvedSigning;
-use matn_storage::audit::{append as audit_append, VaultState};
+use matn_storage::audit::append_with_vault as audit_append_with_vault;
 use matn_storage::error::{Result, StorageError};
 use matn_storage::json::JsonValue;
 use matn_storage::repos::{actes, depots, drafts, misc};
@@ -37,11 +37,12 @@ fn actor_or<'a>(actor: &'a str) -> &'a str {
 
 fn maybe_advance_to_drafted(
     conn: &Connection,
+    vault: &Vault,
     depot: &depots::DepotRow,
     actor: &str,
 ) -> Result<()> {
     if matches!(depot.state.as_str(), "DEPOSIT" | "READY" | "INDEXED") {
-        set_state_mirrored(conn, depot.id, State::Drafted.code(), actor, "تحرير")?;
+        set_state_mirrored(conn, vault, depot.id, State::Drafted.code(), actor, "تحرير")?;
     }
     Ok(())
 }
@@ -479,8 +480,9 @@ pub fn start_draft(
     if drafts::revisions_for(conn, draft.id)?.is_empty() {
         drafts::append_revision(conn, draft.id, actor, &markdown_text, "", "بداية التحرير")?;
     }
-    audit_append(
+    audit_append_with_vault(
         conn,
+        vault,
         actor,
         "draft.start",
         "brouillon",
@@ -492,9 +494,8 @@ pub fn start_draft(
                 .unwrap_or_else(|| "None".into())
         ),
         "REQ-DATA-01",
-        VaultState::Open,
     )?;
-    maybe_advance_to_drafted(conn, &depot, actor)?;
+    maybe_advance_to_drafted(conn, vault, &depot, actor)?;
     brouillon_view(conn, vault, wc_root, depot_id)
 }
 
@@ -523,8 +524,9 @@ pub fn save_draft(
         &diff,
         if reason.is_empty() { "حفظ" } else { reason },
     )?;
-    audit_append(
+    audit_append_with_vault(
         conn,
+        vault,
         actor,
         "draft.save",
         "brouillon",
@@ -535,9 +537,8 @@ pub fn save_draft(
             diff.lines().count()
         ),
         "REQ-AUD-01",
-        VaultState::Open,
     )?;
-    maybe_advance_to_drafted(conn, &depot, actor)?;
+    maybe_advance_to_drafted(conn, vault, &depot, actor)?;
     brouillon_view(conn, vault, wc_root, depot_id)
 }
 
@@ -646,15 +647,15 @@ pub fn restore_snapshot(
         &diff,
         &format!("استعادة الإصدار {revision}"),
     )?;
-    audit_append(
+    audit_append_with_vault(
         conn,
+        vault,
         actor,
         "draft.restore",
         "brouillon",
         &draft.id.to_string(),
         &format!("revision={revision}"),
         "REQ-AUD-01",
-        VaultState::Open,
     )?;
     brouillon_view(conn, vault, wc_root, depot_id)
 }
@@ -665,6 +666,7 @@ pub fn restore_snapshot(
 
 pub fn set_variable(
     conn: &Connection,
+    vault: &Vault,
     depot_id: i64,
     name: &str,
     value: &str,
@@ -688,15 +690,15 @@ pub fn set_variable(
             .unwrap_or_else(|| matn_authoring::guess_type(name).to_string()),
     };
     drafts::upsert_variable(conn, draft.id, name, &resolved_type, value)?;
-    audit_append(
+    audit_append_with_vault(
         conn,
+        vault,
         actor,
         "variable.set",
         "brouillon",
         &draft.id.to_string(),
         &format!("{name}({resolved_type})"),
         "REQ-VAR-01",
-        VaultState::Open,
     )?;
     Ok(())
 }
@@ -848,7 +850,7 @@ mod tests {
         assert_eq!(view.excluded, Vec::<i64>::new());
 
         // Fill-once variable set + values map.
-        set_variable(&conn, depot_id, "البائع", "أحمد بن يوسف", None, "local").unwrap();
+        set_variable(&conn, &vault, depot_id, "البائع", "أحمد بن يوسف", None, "local").unwrap();
         let values = variable_values(&conn, depot_id).unwrap();
         assert_eq!(
             values.get("البائع").map(|s| s.as_str()),
@@ -894,7 +896,7 @@ mod tests {
         // Frozen draft refuses save/set/restore (service-level Arabic message).
         drafts::freeze(&conn, view.draft.id).unwrap();
         assert!(save_draft(&conn, &vault, &root, depot_id, "# x", "local", "").is_err());
-        assert!(set_variable(&conn, depot_id, "البائع", "آخر", None, "local").is_err());
+        assert!(set_variable(&conn, &vault, depot_id, "البائع", "آخر", None, "local").is_err());
         assert!(restore_snapshot(&conn, &vault, &root, depot_id, 1, "local").is_err());
         assert!(set_exclusions(&conn, depot_id, &[1]).is_err());
 

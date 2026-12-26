@@ -6,7 +6,7 @@
 
 use crate::numbering::{docs_enforced, require_depot};
 use matn_domain::lifecycle::State;
-use matn_storage::audit::{append as audit_append, VaultState};
+use matn_storage::audit::append_with_vault as audit_append_with_vault;
 use matn_storage::error::{Result, StorageError};
 use matn_storage::repos::{actes, depots, misc};
 use matn_storage::utcnow;
@@ -84,6 +84,7 @@ pub struct CreateDepotOptions {
 
 pub fn create_depot(
     conn: &Connection,
+    vault: &Vault,
     party1: &str,
     party2: &str,
     type_label: &str,
@@ -142,32 +143,32 @@ pub fn create_depot(
     for doc in depots::required_for_type(conn, type_id)? {
         depots::mark_document_received(conn, depot_id, &doc.label, false)?;
     }
-    audit_append(
+    audit_append_with_vault(
         conn,
+        vault,
         actor,
         "depot.create",
         "depot",
         &depot_id.to_string(),
         &format!("type={type_label} value={:?}", opts.declared_value),
         "REQ-STATE-01",
-        VaultState::Open,
     )?;
     Ok(depot_id)
 }
 
 /// Flag only — never satisfies the gate by itself (reference warning kept).
-pub fn mark_document(conn: &Connection, depot_id: i64, label: &str, received: bool) -> Result<()> {
+pub fn mark_document(conn: &Connection, vault: &Vault, depot_id: i64, label: &str, received: bool) -> Result<()> {
     require_depot(conn, depot_id)?;
     depots::mark_document_received(conn, depot_id, label, received)?;
-    audit_append(
+    audit_append_with_vault(
         conn,
+        vault,
         "local",
         "depot.document",
         "depot",
         &depot_id.to_string(),
         &format!("{label}:{}", if received { "ok" } else { "missing" }),
         "REQ-VAL-01",
-        VaultState::Open,
     )?;
     Ok(())
 }
@@ -192,6 +193,7 @@ pub fn docs_completeness(conn: &Connection, depot_id: i64) -> Result<depots::Doc
 /// Informational confirmation only — never advances the lifecycle state.
 pub fn confirm_docs_complete(
     conn: &Connection,
+    vault: &Vault,
     depot_id: i64,
     complete: bool,
     actor: &str,
@@ -199,15 +201,15 @@ pub fn confirm_docs_complete(
     require_depot(conn, depot_id)?;
     let flag = i64::from(complete);
     depots::set_complete(conn, depot_id, complete)?;
-    audit_append(
+    audit_append_with_vault(
         conn,
+        vault,
         actor,
         "docs.completeness",
         "depot",
         &depot_id.to_string(),
         &format!("user_confirmed={flag}"),
         "REQ-VAL-01",
-        VaultState::Open,
     )?;
     docs_completeness(conn, depot_id)
 }
@@ -260,8 +262,9 @@ pub fn attach_document(
         mime,
         &original_name,
     )?;
-    audit_append(
+    audit_append_with_vault(
         conn,
+        vault,
         actor,
         "docs.attach",
         "depot",
@@ -272,7 +275,6 @@ pub fn attach_document(
             stored.bytes
         ),
         "REQ-VAL-01",
-        VaultState::Open,
     )?;
     Ok(AttachOutcome {
         label: label.to_string(),
@@ -283,18 +285,18 @@ pub fn attach_document(
     })
 }
 
-pub fn detach_document(conn: &Connection, depot_id: i64, label: &str) -> Result<()> {
+pub fn detach_document(conn: &Connection, vault: &Vault, depot_id: i64, label: &str) -> Result<()> {
     require_depot(conn, depot_id)?;
     if depots::detach_document(conn, depot_id, label)? {
-        audit_append(
+        audit_append_with_vault(
             conn,
+            vault,
             "local",
             "docs.detach",
             "depot",
             &depot_id.to_string(),
             label,
             "REQ-VAL-01",
-            VaultState::Open,
         )?;
     }
     Ok(())
@@ -475,13 +477,14 @@ mod tests {
 
     const PDF: &[u8] = b"%PDF-1.4 fake-id-document";
 
-    fn seeded(conn: &Connection) -> i64 {
+    fn seeded(conn: &Connection, vault: &Vault) -> i64 {
         create_type(conn, "بيع عقار", "main").unwrap();
         add_required_document(conn, "بيع عقار", "الهوية", true).unwrap();
         add_required_document(conn, "بيع عقار", "الرخصة", true).unwrap();
         add_required_document(conn, "بيع عقار", "صورة شمسية", false).unwrap();
         create_depot(
             conn,
+            vault,
             "أحمد بن يوسف",
             "محمد",
             "بيع عقار",
@@ -497,7 +500,8 @@ mod tests {
     #[test]
     fn create_and_completeness_flow() {
         let conn = open_memory().unwrap();
-        let id = seeded(&conn);
+        let (vault, _dir) = test_vault("flow");
+        let id = seeded(&conn, &vault);
         let depot = depots::get(&conn, id).unwrap().unwrap();
         assert_eq!(depot.ref_no, 1);
         assert_eq!(depot.state, "DEPOSIT");
@@ -508,7 +512,7 @@ mod tests {
             vec!["الهوية".to_string(), "الرخصة".to_string()]
         );
         // Bare flag does not satisfy the gate.
-        mark_document(&conn, id, "الهوية", true).unwrap();
+        mark_document(&conn, &vault, id, "الهوية", true).unwrap();
         assert_eq!(missing_documents(&conn, id).unwrap().len(), 2);
 
         let comp = docs_completeness(&conn, id).unwrap();
@@ -519,7 +523,7 @@ mod tests {
         let comp = docs_completeness(&conn, id).unwrap();
         assert!(comp.blocking);
 
-        let comp = confirm_docs_complete(&conn, id, true, "local").unwrap();
+        let comp = confirm_docs_complete(&conn, &vault, id, true, "local").unwrap();
         assert_eq!(comp.status, "user_confirmed");
         assert!(comp.user_confirmed);
     }
@@ -532,7 +536,7 @@ mod tests {
     fn attach_verify_detach_roundtrip() {
         let conn = open_memory().unwrap();
         let (vault, root) = test_vault("attach");
-        let id = seeded(&conn);
+        let id = seeded(&conn, &vault);
 
         let bad = attach_document(
             &conn,
@@ -573,7 +577,7 @@ mod tests {
         assert_eq!(report.bad.len(), 1);
         assert_eq!(report.bad[0].reason, "hash-mismatch");
 
-        detach_document(&conn, id, "الهوية").unwrap();
+        detach_document(&conn, &vault, id, "الهوية").unwrap();
         assert_eq!(missing_documents(&conn, id).unwrap().len(), 2);
         let report = verify_attachments(&conn, &vault, id).unwrap();
         assert!(report.ok);
@@ -592,7 +596,8 @@ mod tests {
         assert_eq!(mime_of("a.gif", b"GIF8"), "application/octet-stream");
 
         let conn = open_memory().unwrap();
-        let id = seeded(&conn);
+        let (vault, _dir) = test_vault("search");
+        let id = seeded(&conn, &vault);
         let hits = search_depots(&conn, "أحمد", None, false, 500).unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].depot.id, id);
