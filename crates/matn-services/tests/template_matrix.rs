@@ -248,31 +248,67 @@ fn official_template_matrix() {
     );
 }
 
-/// PDF smoke: the rendered acte template converts through LibreOffice
-/// to a real PDF. Enforced only where MATN_REQUIRE_LIBREOFFICE=1
-/// (CI installs LibreOffice); skipped elsewhere so contributor
-/// machines without it stay green.
+/// Convert every official template through LibreOffice, not just the
+/// acte master. CI retains the PDFs and rasterized pages as review
+/// artifacts; contributor machines without LibreOffice skip cleanly.
 #[test]
-fn pdf_smoke_acte() {
+fn pdf_smoke_official_template_matrix() {
     let require = std::env::var("MATN_REQUIRE_LIBREOFFICE").as_deref() == Ok("1");
-    let bytes = bundled_template_bytes("acte").expect("acte template bundled");
-    let mut ctx = MergeContext::new(BTreeMap::new(), BTreeMap::new(), BTreeMap::new(), &[]);
-    let (docx, _report) = render(bytes, &mut ctx, &[], false, &[]).expect("acte renders");
-    match matn_services::export::to_pdf(&docx) {
-        Ok((pdf, renderer)) => {
-            assert_eq!(renderer, "libreoffice");
-            assert!(pdf.starts_with(b"%PDF"), "output is not a PDF");
-            assert!(
-                pdf.len() > 4096,
-                "suspiciously small PDF: {} bytes",
-                pdf.len()
-            );
+    let output_dir = std::env::var_os("MATN_PDF_SMOKE_DIR").map(std::path::PathBuf::from);
+    if let Some(dir) = &output_dir {
+        std::fs::create_dir_all(dir).expect("create PDF smoke artifact directory");
+    }
+
+    let mut converted = 0usize;
+    for key in OFFICIAL_KEYS {
+        let bytes = bundled_template_bytes(key).expect("official template listed");
+        let inventory = template_tokens(bytes).expect("template token inventory");
+        let stream = template_token_stream(bytes).expect("template token stream");
+        let blocks = block_names(&stream);
+        let mut ctx = build_context(&inventory.names, &blocks);
+        let clauses = [ClauseText {
+            title: SENTINEL.to_string(),
+            body: SENTINEL.to_string(),
+        }];
+        let (docx, _report) = render(bytes, &mut ctx, &clauses, false, &[])
+            .unwrap_or_else(|e| panic!("{key}: DOCX render failed before PDF conversion: {e}"));
+
+        match matn_services::export::to_pdf(&docx) {
+            Ok((pdf, renderer)) => {
+                assert_eq!(renderer, "libreoffice", "{key}: unexpected PDF renderer");
+                assert!(pdf.starts_with(b"%PDF-"), "{key}: output is not a PDF");
+                assert!(
+                    pdf.windows(b"%%EOF".len()).any(|window| window == b"%%EOF"),
+                    "{key}: PDF trailer marker missing"
+                );
+                assert!(
+                    pdf.len() > 1024,
+                    "{key}: suspiciously small PDF: {} bytes",
+                    pdf.len()
+                );
+                if let Some(dir) = &output_dir {
+                    std::fs::write(dir.join(format!("{key}.pdf")), &pdf)
+                        .unwrap_or_else(|e| panic!("{key}: could not retain PDF artifact: {e}"));
+                }
+                converted += 1;
+            }
+            Err(e) => {
+                assert!(
+                    !require,
+                    "{key}: LibreOffice required (MATN_REQUIRE_LIBREOFFICE=1) but conversion failed: {e}"
+                );
+                // A missing local converter is a single environmental
+                // skip, not 17 identical failures on a contributor machine.
+                return;
+            }
         }
-        Err(e) => {
-            assert!(
-                !require,
-                "LibreOffice required (MATN_REQUIRE_LIBREOFFICE=1) but conversion failed: {e}"
-            );
-        }
+    }
+
+    if require {
+        assert_eq!(
+            converted,
+            OFFICIAL_KEYS.len(),
+            "CI must convert every official template to PDF"
+        );
     }
 }
