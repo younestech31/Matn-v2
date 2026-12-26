@@ -645,10 +645,43 @@ fn read_transfer_history(path: &Path) -> std::result::Result<Vec<JsonValue>, Str
     }
     let text = fs::read_to_string(path)
         .map_err(|error| format!("تعذّر قراءة سجل نقل التراخيص: {error}"))?;
-    match json::parse(&text) {
-        Ok(JsonValue::Array(items)) => Ok(items),
-        _ => Err("سجل نقل التراخيص تالف؛ أُوقف التفعيل منعًا لإعادة استخدام ترخيص منقول".into()),
+    let items = match json::parse(&text) {
+        Ok(JsonValue::Array(items)) => items,
+        _ => {
+            return Err(
+                "سجل نقل التراخيص تالف؛ أُوقف التفعيل منعًا لإعادة استخدام ترخيص منقول".into(),
+            );
+        }
+    };
+
+    for receipt in &items {
+        let pairs = match receipt {
+            JsonValue::Object(pairs) => pairs,
+            _ => return Err("سجل نقل التراخيص يحتوي إيصالًا غير صالح".into()),
+        };
+        let license_id = string_get(receipt, "license_id")
+            .filter(|value| !value.trim().is_empty())
+            .ok_or("سجل نقل التراخيص يحتوي إيصالًا بلا معرّف ترخيص")?;
+        let stored_digest = string_get(receipt, "receipt_sha256")
+            .ok_or("إيصال نقل الترخيص يفتقد بصمة السلامة")?;
+        if !is_hex64(stored_digest) {
+            return Err("بصمة إيصال نقل الترخيص غير صالحة".into());
+        }
+        let unsigned = JsonValue::Object(
+            pairs
+                .iter()
+                .filter(|(key, _)| key != "receipt_sha256")
+                .cloned()
+                .collect(),
+        );
+        let expected = digest_hex(&unsigned)?;
+        if !constant_time_equal(stored_digest, &expected) {
+            return Err(format!(
+                "بصمة إيصال نقل الترخيص غير مطابقة للترخيص {license_id}"
+            ));
+        }
     }
+    Ok(items)
 }
 
 fn transferred_ids(path: &Path) -> std::result::Result<BTreeSet<String>, String> {
@@ -1055,6 +1088,27 @@ mod tests {
             .activate("{}", None, Some("corrupt-history-test"))
             .is_err());
 
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn transfer_history_rejects_receipts_with_invalid_digests() {
+        let receipt = JsonValue::Object(vec![
+            ("license_id".into(), string("TRANSFER-INVALID-DIGEST")),
+            ("device_id".into(), string("a".repeat(64))),
+            ("device_code".into(), string("MATN-AAAA-BBBB-CCCC-DDDD")),
+            ("deactivated_at".into(), string("2026-01-01T00:00:00Z")),
+            ("receipt_sha256".into(), string("0".repeat(64))),
+        ]);
+        let root = std::env::temp_dir().join(format!(
+            "matn-license-transfer-hash-{}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join(TRANSFERRED_FILENAME);
+        fs::write(&path, json::stringify(&JsonValue::Array(vec![receipt]))).unwrap();
+
+        assert!(read_transfer_history(&path).is_err());
         let _ = fs::remove_dir_all(&root);
     }
 
