@@ -609,24 +609,29 @@ pub fn resolve_license_dir(data_dir: &Path, frozen_build: bool) -> PathBuf {
     data_dir.join("license")
 }
 
-fn transferred_ids(path: &Path) -> BTreeSet<String> {
-    let Ok(metadata) = fs::metadata(path) else {
-        return BTreeSet::new();
+fn read_transfer_history(path: &Path) -> std::result::Result<Vec<JsonValue>, String> {
+    let metadata = match fs::metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(format!("تعذّر قراءة سجل نقل التراخيص: {error}")),
     };
     if metadata.len() > 2 * 1024 * 1024 {
-        return BTreeSet::new();
+        return Err("سجل نقل التراخيص يتجاوز الحجم الأقصى".into());
     }
-    let Ok(text) = fs::read_to_string(path) else {
-        return BTreeSet::new();
-    };
-    let Ok(JsonValue::Array(items)) = json::parse(&text) else {
-        return BTreeSet::new();
-    };
-    items
+    let text = fs::read_to_string(path)
+        .map_err(|error| format!("تعذّر قراءة سجل نقل التراخيص: {error}"))?;
+    match json::parse(&text) {
+        Ok(JsonValue::Array(items)) => Ok(items),
+        _ => Err("سجل نقل التراخيص تالف؛ أُوقف التفعيل منعًا لإعادة استخدام ترخيص منقول".into()),
+    }
+}
+
+fn transferred_ids(path: &Path) -> std::result::Result<BTreeSet<String>, String> {
+    Ok(read_transfer_history(path)?
         .iter()
         .filter_map(|item| string_get(item, "license_id").map(str::to_string))
         .filter(|value| !value.is_empty())
-        .collect()
+        .collect())
 }
 
 fn write_atomic(path: &Path, bytes: &[u8]) -> std::result::Result<(), String> {
@@ -740,12 +745,13 @@ impl LicenseManager {
             ));
         }
         let raw = fs::read_to_string(&self.license_file).map_err(|error| error.to_string())?;
+        let transferred = transferred_ids(&self.transferred_file)?;
         let info = verify_license_token(
             &raw,
             &fingerprint.device_id,
             public_key_b64,
             None,
-            &transferred_ids(&self.transferred_file),
+            &transferred,
             self.frozen_build,
         );
         Ok(append_license_path(info, &self.license_file))
@@ -761,12 +767,13 @@ impl LicenseManager {
             return Err("ملف الترخيص يتجاوز الحجم الأقصى (1 MiB)".into());
         }
         let fingerprint = machine_fingerprint(raw_source, self.frozen_build);
+        let transferred = transferred_ids(&self.transferred_file)?;
         let info = verify_license_token(
             content,
             &fingerprint.device_id,
             public_key_b64,
             None,
-            &transferred_ids(&self.transferred_file),
+            &transferred,
             self.frozen_build,
         );
         if object_get(&info, "licensed").and_then(JsonValue::as_bool) != Some(true) {
@@ -804,13 +811,7 @@ impl LicenseManager {
         push_field(&mut receipt, "receipt_sha256", string(receipt_digest));
 
         if !license_id.is_empty() {
-            let mut history = match fs::read_to_string(&self.transferred_file) {
-                Ok(text) => match json::parse(&text) {
-                    Ok(JsonValue::Array(items)) => items,
-                    _ => Vec::new(),
-                },
-                Err(_) => Vec::new(),
-            };
+            let mut history = read_transfer_history(&self.transferred_file)?;
             history.push(receipt.clone());
             let history_bytes = format!("{}\n", json::stringify_pretty(&JsonValue::Array(history)));
             write_atomic(&self.transferred_file, history_bytes.as_bytes())?;
@@ -1010,6 +1011,25 @@ mod tests {
             Some("license-manager-test"),
         );
         assert!(reactivation.is_err(), "transferred licences cannot be reactivated");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn corrupt_transfer_history_fails_closed() {
+        let root = std::env::temp_dir().join(format!(
+            "matn-license-transfer-corrupt-{}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join(LICENSE_FILENAME), "not-a-license").unwrap();
+        fs::write(root.join(TRANSFERRED_FILENAME), "{ broken json").unwrap();
+        let manager = LicenseManager::with_license_dir(&root, false);
+
+        assert!(manager.status(None, Some("corrupt-history-test")).is_err());
+        assert!(manager
+            .activate("{}", None, Some("corrupt-history-test"))
+            .is_err());
+
         let _ = fs::remove_dir_all(&root);
     }
 
