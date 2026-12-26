@@ -247,7 +247,7 @@ fn read_raw_machine_source() -> String {
         .into_iter()
         .flatten()
         .flatten()
-        .filter(|entry| entry.file_name() != "lo")
+        .filter(|entry| entry.file_name().to_string_lossy() != "lo")
         .find_map(|entry| fs::read_to_string(entry.path().join("address")).ok())
         .map(|value| value.trim().to_string())
         .unwrap_or_default();
