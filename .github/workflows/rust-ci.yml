@@ -119,6 +119,29 @@ jobs:
           path: Cargo.lock
           if-no-files-found: warn
 
+  platform-security:
+    name: Security backends compile (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    needs: format
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refresh the reviewed branch after formatting
+        if: github.ref == 'refs/heads/arena/8b8c58b7-matn-v2'
+        shell: bash
+        run: |
+          git fetch origin "${GITHUB_REF_NAME}"
+          git reset --hard "origin/${GITHUB_REF_NAME}"
+      - name: Install Rust 1.95
+        uses: dtolnay/rust-toolchain@1.95.0
+      - name: Cache platform dependencies
+        uses: Swatinem/rust-cache@v2
+      - name: Compile storage and services on native platform
+        run: cargo check -p matn-storage -p matn-services
   vendor-craft-libs:
     name: Complete the pinned Craft-libs closure
     runs-on: ubuntu-latest
