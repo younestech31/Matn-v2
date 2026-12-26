@@ -189,12 +189,15 @@ impl Person {
         if self.is_legal() {
             let capital_words =
                 matn_arabic::amount_to_words(&python_float_str(self.capital)).unwrap_or_default();
+            let capital_number = format_money_2dp(self.capital);
+            let capital_number = capital_number.strip_suffix(".00").unwrap_or(&capital_number);
+            let capital_tag = format!("{capital_words} ({capital_number} دج)");
             put(&mut out, "الشكل", &self.legal_form);
             put(&mut out, "الشكل_مختصر", &self.legal_form);
             put(&mut out, "التسمية", &self.legal_name);
             put(&mut out, "التسمية_فر", &self.legal_name);
             put(&mut out, "المقر", &self.legal_address);
-            put(&mut out, "رأس_المال", &capital_words);
+            put(&mut out, "رأس_المال", &capital_tag);
             put(&mut out, "رأس_المال_رقم", &format_money_2dp(self.capital));
             put(&mut out, "السجل_رقم", &self.rc_number);
             put(&mut out, "السجل_تاريخ", &self.rc_date);
