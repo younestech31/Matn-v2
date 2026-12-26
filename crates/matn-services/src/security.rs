@@ -29,7 +29,7 @@ use matn_storage::audit::{
 };
 use matn_storage::classify::{NO_PII_TABLES, PII_COLUMNS};
 use matn_storage::crypto::{
-    b64_decode, b64_encode, derive_key, is_sealed, is_sealed_text, random_bytes, scheme_name,
+    b64_decode, b64_encode, derive_key, is_sealed_text, random_bytes, scheme_name,
     Keyring,
 };
 use matn_storage::error::{Result, StorageError};
