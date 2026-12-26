@@ -409,7 +409,7 @@ pub fn parse_activation_request(raw_content: &str) -> std::result::Result<JsonVa
         return Err("بصمة السلامة request_sha256 غير صالحة".into());
     }
 
-    let unsigned = if let JsonValue::Object(pairs) = &data {
+    let unsigned_for_integrity = if let JsonValue::Object(pairs) = &data {
         JsonValue::Object(
             pairs
                 .iter()
@@ -420,12 +420,23 @@ pub fn parse_activation_request(raw_content: &str) -> std::result::Result<JsonVa
     } else {
         return Err("صيغة ملف طلب التفعيل غير معروفة".into());
     };
-    let expected = digest_hex(&unsigned)?;
+    let expected = digest_hex(&unsigned_for_integrity)?;
     if !constant_time_equal(&digest, &expected) {
         return Err("تعذّر التحقق من سلامة ملف طلب التفعيل (تعديل أو تلف في SHA-256)".into());
     }
 
-    let mut normalized = unsigned;
+    // Legacy fields are accepted for integrity compatibility but are not part
+    // of the normalized activation-request contract.
+    let mut normalized = if let JsonValue::Object(pairs) = unsigned_for_integrity {
+        JsonValue::Object(
+            pairs
+                .into_iter()
+                .filter(|(key, _)| key != "channel" && key != "edition_requested")
+                .collect(),
+        )
+    } else {
+        return Err("صيغة ملف طلب التفعيل غير معروفة".into());
+    };
     push_field(&mut normalized, "device_id", string(device_id));
     push_field(&mut normalized, "device_code", string(expected_code));
     push_field(&mut normalized, "request_sha256", string(digest));
@@ -498,7 +509,7 @@ pub fn verify_license_token(
         return invalid_status(info, None, "تنسيق ملف الترخيص غير صالح");
     }
     let payload = match object_get(&envelope, "payload") {
-        Some(JsonValue::Object(_)) => object_get(&envelope, "payload").unwrap().clone(),
+        Some(JsonValue::Object(pairs)) => JsonValue::Object(pairs.clone()),
         _ => return invalid_status(info, None, "حقول الترخيص ناقصة"),
     };
     let signature_b64 = match string_get(&envelope, "signature_b64") {
