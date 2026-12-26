@@ -47,4 +47,15 @@ pub trait AppExtension: Send {
     fn status_bar_action(&self) -> Option<(String, String, Value)> {
         None
     }
+
+    /// Whether the host's contextual side panel is open for the active document.
+    fn panel_open(&self) -> bool {
+        false
+    }
+
+    /// Draw the host's contextual side panel inside the document workspace.
+    /// The host may edit the live document only through `session.run(...)`.
+    fn show_panel(&mut self, ui: &mut egui::Ui, session: &mut Session) {
+        let _ = (ui, session);
+    }
 }

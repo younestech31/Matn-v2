@@ -22,7 +22,12 @@ use wordcraft_engine::Session;
 use wordcraft_ui_egui::AppExtension;
 
 /// The `matn.*` command ids this host claims.
-pub const MATN_COMMANDS: &[&str] = &["matn.context.info", "matn.document.freeze", "matn.number.tafqeet"];
+pub const MATN_COMMANDS: &[&str] = &[
+    "matn.context.info",
+    "matn.document.freeze",
+    "matn.number.tafqeet",
+    "matn.panel.toggle",
+];
 
 /// Matn-side application context injected into the WordCraft shell.
 #[derive(Debug, Clone)]
@@ -76,15 +81,33 @@ fn frozen_allows(id: &str) -> bool {
 /// host (`vendor/wordcraft/apps/wordcraft/src/main.rs`, `matn` feature).
 pub struct MatnHost {
     context: MatnContext,
+    panel_open: bool,
+    amount_input: String,
+    panel_notice: Option<String>,
 }
 
 impl MatnHost {
     pub fn new(profile_dir: PathBuf) -> Self {
-        Self { context: MatnContext::new(profile_dir) }
+        Self {
+            context: MatnContext::new(profile_dir),
+            panel_open: false,
+            amount_input: "5888.64".to_string(),
+            panel_notice: None,
+        }
     }
 
     pub fn context(&self) -> &MatnContext {
         &self.context
+    }
+
+    fn insert_tafqeet(session: &mut Session, amount: &str) -> Result<String, String> {
+        // Compute first: invalid input cannot change the live document.
+        let words = matn_arabic::amount_to_words(amount)
+            .map_err(|e| format!("تفقيط غير صالح: {e}"))?;
+        session
+            .run("text.insert", &json!({ "text": words }))
+            .map_err(|e| e.to_string())?;
+        Ok(words)
     }
 }
 
@@ -116,6 +139,10 @@ impl AppExtension for MatnHost {
                 self.context.frozen = frozen;
                 Ok(json!({ "frozen": frozen }))
             }
+            "matn.panel.toggle" => {
+                self.panel_open = !self.panel_open;
+                Ok(json!({ "open": self.panel_open }))
+            }
             "matn.number.tafqeet" => {
                 if self.context.frozen {
                     return Err("المستند مجمّد (ختم الاعتماد): لا يمكن إدراج التفقيط".to_string());
@@ -125,9 +152,7 @@ impl AppExtension for MatnHost {
                     Some(Value::Number(n)) => n.to_string(),
                     _ => return Err("المعامل amount مطلوب (نص أو عدد)".to_string()),
                 };
-                // Compute first: a bad amount fails before the session is touched.
-                let words = matn_arabic::amount_to_words(&amount).map_err(|e| format!("تفقيط غير صالح: {e}"))?;
-                session.run("text.insert", &json!({ "text": words })).map_err(|e| e.to_string())?;
+                let words = Self::insert_tafqeet(session, &amount)?;
                 Ok(json!({ "amount": amount, "inserted": words }))
             }
             _ => Err(format!("أمر مَتْن غير معروف: {id}")),
@@ -136,10 +161,52 @@ impl AppExtension for MatnHost {
 
     fn status_bar_action(&self) -> Option<(String, String, Value)> {
         Some((
-            "مَتْن: إدراج تفقيط تجريبي".to_string(),
-            "matn.number.tafqeet".to_string(),
-            json!({ "amount": "5888.64" }),
+            if self.panel_open {
+                "إخفاء مساحة مَتْن".to_string()
+            } else {
+                "فتح مساحة مَتْن".to_string()
+            },
+            "matn.panel.toggle".to_string(),
+            json!({}),
         ))
+    }
+
+    fn panel_open(&self) -> bool {
+        self.panel_open
+    }
+
+    fn show_panel(&mut self, ui: &mut egui::Ui, session: &mut Session) {
+        ui.vertical(|ui| {
+            ui.horizontal(|ui| {
+                ui.heading("مَتْن");
+                if ui.small_button("إغلاق").clicked() {
+                    self.panel_open = false;
+                }
+            });
+            ui.label("أدوات مَتْن داخل محرر WordCraft الأصلي.");
+            ui.separator();
+
+            ui.heading("التفقيط");
+            ui.label("أدخل المبلغ ثم أدرجه عند موضع المؤشر.");
+            ui.add(
+                egui::TextEdit::singleline(&mut self.amount_input)
+                    .hint_text("مثال: 5888.64")
+                    .desired_width(f32::INFINITY),
+            );
+            if ui.button("إدراج التفقيط عند المؤشر").clicked() {
+                let amount = self.amount_input.trim().to_string();
+                self.panel_notice = Some(match Self::insert_tafqeet(session, &amount) {
+                    Ok(words) => format!("تم إدراج: {words}"),
+                    Err(error) => error,
+                });
+            }
+            if let Some(notice) = self.panel_notice.as_deref() {
+                ui.label(notice);
+            }
+
+            ui.separator();
+            ui.label("ربط هذا المستند بملف الإيداع والاعتماد والفهرسة لم يُفعّل بعد.");
+        });
     }
 }
 
@@ -165,6 +232,21 @@ mod tests {
         assert_eq!(info["profileDir"], json!("/tmp/matn-profile-test"));
         assert_eq!(info["frozen"], json!(false));
         assert_eq!(info["commands"], json!(MATN_COMMANDS));
+    }
+
+    #[test]
+    fn panel_toggle_is_exposed_as_a_real_host_panel() {
+        let mut s = session();
+        let mut h = host();
+        assert!(!h.panel_open());
+        let (label, command, params) = h.status_bar_action().unwrap();
+        assert_eq!(label, "فتح مساحة مَتْن");
+        assert_eq!(command, "matn.panel.toggle");
+        h.run(&mut s, &command, &params).unwrap();
+        assert!(h.panel_open());
+        assert_eq!(h.status_bar_action().unwrap().0, "إخفاء مساحة مَتْن");
+        h.run(&mut s, &command, &params).unwrap();
+        assert!(!h.panel_open());
     }
 
     #[test]

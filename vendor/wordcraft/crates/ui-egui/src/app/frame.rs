@@ -139,6 +139,17 @@ impl WordApp {
                     crate::canvas::empty_state(app, ui);
                     return;
                 }
+                // Host extensions may add a contextual side panel without replacing
+                // WordCraft's ribbon, panes, document canvas or command model.
+                if let Some(mut extension) = app.services.extension.take() {
+                    if extension.panel_open() {
+                        egui::SidePanel::right("host-extension-panel")
+                            .default_width(300.0)
+                            .resizable(true)
+                            .show_inside(ui, |ui| extension.show_panel(ui, &mut app.session));
+                    }
+                    app.services.extension = Some(extension);
+                }
                 panes::show(app, ui, |ui, _cx, app| {
                     if app.session.md_source.is_some() {
                         crate::md_source::show(app, ui);
