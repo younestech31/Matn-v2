@@ -366,7 +366,7 @@ mod tests {
         assert_eq!(get(&conn, a1).unwrap().unwrap().state, "EXPORTED");
 
         // bis variant coexists with the base number.
-        create(&conn, &sample_acte(3, 2026, 1, 3)).unwrap();
+        create(&conn, &sample_acte(2, 2026, 1, 3)).unwrap();
         assert!(exists_repertoire(&conn, 2026, 2, 1).unwrap());
     }
 
