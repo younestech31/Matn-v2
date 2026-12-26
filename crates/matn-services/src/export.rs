@@ -123,7 +123,7 @@ fn require_approved_acte_template(conn: &Connection, vault: &Vault, depot_id: i6
     Ok(())
 }
 
-fn set_exported_maybe(conn: &Connection, depot_id: i64, actor: &str) -> Result<()> {
+fn set_exported_maybe(conn: &Connection, vault: &Vault, depot_id: i64, actor: &str) -> Result<()> {
     let depot = require_depot(conn, depot_id)?;
     if depot.state == State::Approved.code() || depot.state == State::Indexed.code() {
         set_state_mirrored(
@@ -273,7 +273,7 @@ pub fn export_document(
                     &format!("{template_key} reuse uuid={}", existing.uuid),
                     "REQ-OPS-01",
                 )?;
-                set_exported_maybe(conn, depot_id, actor)?;
+                set_exported_maybe(conn, vault, depot_id, actor)?;
                 return Ok(outcome_from_row(&existing, &key, summary, true, None));
             }
         }
@@ -317,7 +317,7 @@ pub fn export_document(
         &format!("{template_key} uuid={} sha256={sha16}…", stored.uuid),
         "REQ-SEC-01",
     )?;
-    set_exported_maybe(conn, depot_id, actor)?;
+    set_exported_maybe(conn, vault, depot_id, actor)?;
     Ok(ExportOutcome {
         id: file_id,
         uuid: stored.uuid,

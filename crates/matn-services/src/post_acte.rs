@@ -1379,6 +1379,7 @@ mod tests {
         approve(conn, vault, &wc_root(base), depot_id, "local", "").unwrap();
         index_acte(
             conn,
+            vault,
             depot_id,
             &IndexOptions {
                 act_date: Some("2026-03-04".to_string()),
