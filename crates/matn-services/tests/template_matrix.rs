@@ -53,9 +53,13 @@ fn sample_value(name: &str) -> String {
         "c_1" | "party_1" | "client_name" => "محمد بن علي".to_string(),
         "c_2" | "party_2" => "سارة بنت أحمد".to_string(),
         "parties" => "بين محمد بن علي وسارة بنت أحمد".to_string(),
-        "act_value" | "declared_value" | "total" | "total_chiffre" | "prix_vente"
-        | "act_value_letters" | "numtolettre" | "totalLettre" | "khoms_value"
-        | "valeur_khoms" => "12.500.000,00 دج".to_string(),
+        "act_value" | "declared_value" | "total" | "total_chiffre" => {
+            "12.500.000,00".to_string()
+        }
+        "prix_vente" | "act_value_letters" | "numtolettre" | "totalLettre"
+        | "khoms_value" | "valeur_khoms" => {
+            "اثنا عشر مليونًا وخمسمائة ألف دينار جزائري".to_string()
+        }
         "today_date" | "date" | "date_acte" | "act_date" | "tasjil_date" => {
             "15/06/2026".to_string()
         }
@@ -79,7 +83,7 @@ fn sample_value(name: &str) -> String {
         "fiscal_par5" => "اثنا عشر مليونًا وخمسمائة ألف دينار جزائري".to_string(),
         "tasjil_acte" => "مسجل تحت رقم 123/2026".to_string(),
         "tasjil_tax" | "pub_tax" | "tva" | "frais_dossier" | "at3ab" | "espece"
-        | "cheque" | "act_value" | "declared_value" => "12500.00".to_string(),
+        | "cheque" => "12500.00".to_string(),
         "pub_conserv" | "pub_conserv_wilaya" => "المحافظة العقارية لوهران".to_string(),
         "boal_text_ar" => "إعلان عن بيع عقار بوهران وفق الشروط القانونية".to_string(),
         "boal_text_fr" => "Avis de vente immobilière à Oran".to_string(),
