@@ -182,10 +182,19 @@ jobs:
           if [ $status -ne 0 ]; then
             python3 - "$RUNNER_TEMP/ui-check.log" <<'PY'
           import pathlib, re, sys
-          lines = pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines()
+          raw = pathlib.Path(sys.argv[1]).read_bytes()
+          text = re.sub(r"\x1b\[[0-9;]*m", "", raw.decode("utf-8", errors="replace"))
+          lines = text.splitlines()
+          def esc(v):
+              return v.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print(f"::error::ui-check.log bytes={len(raw)} lines={len(lines)}")
+          for ln in lines[:5]:
+              if ln.strip():
+                  print(f"::error::log-head: {esc(ln.strip()[:160])}")
+                  break
           errs = []
           for i, ln in enumerate(lines):
-              if ln.startswith("error"):
+              if ln.lstrip().startswith("error"):
                   loc = None
                   for j in range(i + 1, min(i + 6, len(lines))):
                       m = re.match(r"\s*-->\s*(.+):(\d+):(\d+)", lines[j])
@@ -193,8 +202,6 @@ jobs:
                           loc = m.groups()
                           break
                   errs.append((ln.strip(), loc))
-          def esc(v):
-              return v.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
           for msg, loc in errs[:20]:
               if loc:
                   f, l, c = loc
