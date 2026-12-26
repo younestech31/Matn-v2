@@ -165,16 +165,46 @@ jobs:
           -p wordcraft-engine
       # Compile coverage for the remaining Phase-2 shell crates.
       # zotero/mcp stay frozen (ADR-005) and are not selected.
+      # Compiler errors are mirrored as workflow annotations so they
+      # stay readable without downloading the raw job log.
       - name: Check the UI shell crates
-        run: >
-          cargo check
-          --manifest-path vendor/wordcraft/Cargo.toml
-          -p wordcraft-control-key
-          -p wordcraft-docbin
-          -p wordcraft-validate
-          -p wordcraft-ui-egui
-          -p wordcraft-cli
-          -p wordcraft
+        run: |
+          set +e
+          cargo check \
+            --manifest-path vendor/wordcraft/Cargo.toml \
+            -p wordcraft-control-key \
+            -p wordcraft-docbin \
+            -p wordcraft-validate \
+            -p wordcraft-ui-egui \
+            -p wordcraft-cli \
+            -p wordcraft >"$RUNNER_TEMP/ui-check.log" 2>&1
+          status=$?
+          if [ $status -ne 0 ]; then
+            python3 - "$RUNNER_TEMP/ui-check.log" <<'PY'
+          import pathlib, re, sys
+          lines = pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines()
+          errs = []
+          for i, ln in enumerate(lines):
+              if ln.startswith("error"):
+                  loc = None
+                  for j in range(i + 1, min(i + 6, len(lines))):
+                      m = re.match(r"\s*-->\s*(.+):(\d+):(\d+)", lines[j])
+                      if m:
+                          loc = m.groups()
+                          break
+                  errs.append((ln.strip(), loc))
+          def esc(v):
+              return v.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          for msg, loc in errs[:20]:
+              if loc:
+                  f, l, c = loc
+                  print(f"::error file={f},line={l},col={c},title={esc(msg[:120])}::{esc(msg)}")
+              else:
+                  print(f"::error title={esc(msg[:120])}::{esc(msg)}")
+          print(f"::error::{len(errs)} cargo error(s) total (first {min(20, len(errs))} annotated)")
+          PY
+          fi
+          exit $status
       - name: Upload resolved WordCraft lockfile
         if: always()
         uses: actions/upload-artifact@v4
