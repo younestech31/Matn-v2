@@ -76,7 +76,7 @@ jobs:
       - name: Install LibreOffice for PDF smoke tests
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends libreoffice-writer-nogui fonts-noto-core
+          sudo apt-get install -y -qq --no-install-recommends libreoffice-writer-nogui fonts-noto-core poppler-utils
           soffice --version
       - name: Compile and run all workspace tests
         run: |
@@ -126,6 +126,31 @@ jobs:
           exit $status
         env:
           MATN_REQUIRE_LIBREOFFICE: "1"
+          MATN_PDF_SMOKE_DIR: ${{ runner.temp }}/matn-pdf-smoke
+      - name: Rasterize retained PDFs for visual review
+        if: always()
+        shell: bash
+        run: |
+          pdf_dir="$RUNNER_TEMP/matn-pdf-smoke"
+          preview_dir="$RUNNER_TEMP/matn-pdf-smoke-preview"
+          if [ -d "$pdf_dir" ]; then
+            mkdir -p "$preview_dir"
+            for pdf in "$pdf_dir"/*.pdf; do
+              [ -f "$pdf" ] || continue
+              name="$(basename "$pdf" .pdf)"
+              pdftoppm -png -r 110 "$pdf" "$preview_dir/$name"
+            done
+          fi
+      - name: Upload DOCX/PDF visual QA artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: matn-p2-pdf-visual-qa
+          path: |
+            ${{ runner.temp }}/matn-pdf-smoke/*.pdf
+            ${{ runner.temp }}/matn-pdf-smoke-preview/*.png
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload resolved Matn lockfile
         if: always()
         uses: actions/upload-artifact@v4
