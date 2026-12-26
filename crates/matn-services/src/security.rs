@@ -413,14 +413,16 @@ pub fn unlock_auto_vault(conn: &Connection, keyring: &mut Keyring) -> Result<boo
         ));
     }
     if state != "active" {
-        return Err(msg("حالة الخزنة التلقائية غير معروفة — تم إيقاف الفتح الآمن"));
+        return Err(msg(
+            "حالة الخزنة التلقائية غير معروفة — تم إيقاف الفتح الآمن",
+        ));
     }
     if !keyring.configured(conn)? {
         return Err(msg("إعداد الخزنة التلقائية موجود لكن التشفير غير مهيأ"));
     }
 
-    let recovery_key = matn_storage::system_secrets::load(&account)
-        .map_err(|error| msg(error.to_string()))?;
+    let recovery_key =
+        matn_storage::system_secrets::load(&account).map_err(|error| msg(error.to_string()))?;
     keyring.unlock(conn, &recovery_key)?;
     Ok(true)
 }
@@ -428,7 +430,9 @@ pub fn unlock_auto_vault(conn: &Connection, keyring: &mut Keyring) -> Result<boo
 /// Return the automatically-managed recovery key once, while confirmation is pending.
 pub fn auto_recovery_code(conn: &Connection, keyring: &Keyring) -> Result<String> {
     if !keyring.configured(conn)? || !keyring.unlocked() {
-        return Err(StorageError::Locked("رمز الاسترداد غير متاح والخزنة مقفلة".into()));
+        return Err(StorageError::Locked(
+            "رمز الاسترداد غير متاح والخزنة مقفلة".into(),
+        ));
     }
     if setting_get(conn, AUTO_VAULT_RECOVERY_PENDING, None)?.as_deref() != Some("1") {
         return Err(msg("رمز الاسترداد غير متاح"));
@@ -442,7 +446,9 @@ pub fn auto_recovery_code(conn: &Connection, keyring: &Keyring) -> Result<String
 /// Acknowledge that the user has saved the one-time recovery code.
 pub fn ack_auto_recovery(conn: &Connection, keyring: &Keyring) -> Result<()> {
     if !keyring.configured(conn)? || !keyring.unlocked() {
-        return Err(StorageError::Locked("رمز الاسترداد غير متاح والخزنة مقفلة".into()));
+        return Err(StorageError::Locked(
+            "رمز الاسترداد غير متاح والخزنة مقفلة".into(),
+        ));
     }
     if setting_get(conn, AUTO_VAULT_RECOVERY_PENDING, None)?.as_deref() != Some("1") {
         return Err(msg("رمز الاسترداد غير متاح"));

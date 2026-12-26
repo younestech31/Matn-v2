@@ -34,8 +34,8 @@ pub mod json;
 pub mod migrate;
 pub mod numbering;
 pub mod repos;
-pub mod time;
 pub mod system_secrets;
+pub mod time;
 pub mod vault;
 
 pub use audit::{

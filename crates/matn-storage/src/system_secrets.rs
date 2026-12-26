@@ -211,7 +211,9 @@ mod linux_backend {
         args.extend(attributes(account));
         let value = run(&args, None)?;
         if value.is_empty() {
-            return Err(SecretStoreError::new("مفتاح المكتب غير موجود في مخزن النظام"));
+            return Err(SecretStoreError::new(
+                "مفتاح المكتب غير موجود في مخزن النظام",
+            ));
         }
         Ok(value)
     }
@@ -230,10 +232,7 @@ mod macos_backend {
     use std::process::{Command, Stdio};
 
     fn quote(value: &str) -> String {
-        format!(
-            "\"{}\"",
-            value.replace('\\', "\\\\").replace('"', "\\\"")
-        )
+        format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
     }
 
     fn run(script: &str) -> SecretResult<String> {
@@ -415,9 +414,7 @@ mod windows_backend {
         if ok == 0 {
             return Err(SecretStoreError::new("تعذّر تشفير مفتاح المكتب عبر DPAPI"));
         }
-        let sealed = unsafe {
-            slice::from_raw_parts(output.data, output.size as usize).to_vec()
-        };
+        let sealed = unsafe { slice::from_raw_parts(output.data, output.size as usize).to_vec() };
         unsafe {
             if !output.data.is_null() {
                 LocalFree(output.data.cast());
@@ -434,8 +431,8 @@ mod windows_backend {
         }
         let encoded = std::str::from_utf8(&raw[DPAPI_PREFIX.len()..])
             .map_err(|_| SecretStoreError::new("بيانات DPAPI المخزنة تالفة"))?;
-        let sealed = b64_decode(encoded)
-            .map_err(|_| SecretStoreError::new("بيانات DPAPI المخزنة تالفة"))?;
+        let sealed =
+            b64_decode(encoded).map_err(|_| SecretStoreError::new("بيانات DPAPI المخزنة تالفة"))?;
         if sealed.is_empty() {
             return Err(SecretStoreError::new("بيانات DPAPI المخزنة فارغة"));
         }
@@ -462,9 +459,7 @@ mod windows_backend {
         if ok == 0 {
             return Err(SecretStoreError::new("تعذّر فك مفتاح المكتب عبر DPAPI"));
         }
-        let plain = unsafe {
-            slice::from_raw_parts(output.data, output.size as usize).to_vec()
-        };
+        let plain = unsafe { slice::from_raw_parts(output.data, output.size as usize).to_vec() };
         unsafe {
             if !output.data.is_null() {
                 LocalFree(output.data.cast());
@@ -513,16 +508,11 @@ mod windows_backend {
     pub(super) fn load(account: &str) -> SecretResult<String> {
         let target_name = target(account);
         let mut credential: *mut CredentialW = ptr::null_mut();
-        let ok = unsafe {
-            CredReadW(
-                target_name.as_ptr(),
-                CRED_TYPE_GENERIC,
-                0,
-                &mut credential,
-            )
-        };
+        let ok = unsafe { CredReadW(target_name.as_ptr(), CRED_TYPE_GENERIC, 0, &mut credential) };
         if ok == 0 || credential.is_null() {
-            return Err(SecretStoreError::new("مفتاح المكتب غير موجود في مخزن Windows"));
+            return Err(SecretStoreError::new(
+                "مفتاح المكتب غير موجود في مخزن Windows",
+            ));
         }
 
         let raw = unsafe {
@@ -536,11 +526,7 @@ mod windows_backend {
                     "بيانات مفتاح المكتب غير صالحة في مخزن Windows",
                 ));
             }
-            slice::from_raw_parts(
-                item.credential_blob,
-                item.credential_blob_size as usize,
-            )
-            .to_vec()
+            slice::from_raw_parts(item.credential_blob, item.credential_blob_size as usize).to_vec()
         };
         unsafe { CredFree(credential.cast()) };
 
