@@ -190,13 +190,7 @@ pub fn export_document(
     idem_key: &str,
     actor: &str,
 ) -> Result<ExportOutcome> {
-    crate::security::require_active_license(
-        conn,
-        vault,
-        "تصدير الوثائق الرسمية",
-        actor,
-        None,
-    )?;
+    crate::security::require_active_license(conn, vault, "تصدير الوثائق الرسمية", actor, None)?;
     let depot = require_depot(conn, depot_id)?;
     if depot.is_approved == 0 || !current_revision_attested(conn, depot_id)? {
         let revision = current_revision(conn, depot_id)?;
@@ -473,13 +467,7 @@ pub fn export_pdf(
     official_only: bool,
     actor: &str,
 ) -> Result<PdfExportOutcome> {
-    crate::security::require_active_license(
-        conn,
-        vault,
-        "تصدير ملف PDF",
-        actor,
-        None,
-    )?;
+    crate::security::require_active_license(conn, vault, "تصدير ملف PDF", actor, None)?;
     let acte = actes::by_depot(conn, depot_id)?;
     let row = misc::generated_get(conn, generated_id)?;
     let row = match row {

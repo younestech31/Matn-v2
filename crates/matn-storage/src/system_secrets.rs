@@ -204,10 +204,7 @@ mod linux_backend {
                 .map_err(|_| SecretStoreError::new("تعذّر إرسال السر إلى مخزن النظام"))?;
         }
 
-        let output = super::wait_with_timeout(
-            child,
-            "انتهت مهلة الاتصال بمخزن أسرار النظام",
-        )?;
+        let output = super::wait_with_timeout(child, "انتهت مهلة الاتصال بمخزن أسرار النظام")?;
         if !output.status.success() {
             return Err(SecretStoreError::new("تعذّر استخدام مخزن أسرار النظام"));
         }

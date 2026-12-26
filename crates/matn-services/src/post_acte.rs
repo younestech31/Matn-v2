@@ -200,13 +200,7 @@ pub fn deliver(
     note: &str,
     actor: &str,
 ) -> Result<i64> {
-    crate::security::require_active_license(
-        conn,
-        vault,
-        "تسجيل تسليم الوثائق",
-        actor,
-        None,
-    )?;
+    crate::security::require_active_license(conn, vault, "تسجيل تسليم الوثائق", actor, None)?;
     let acte = require_acte(conn, depot_id)?;
     let delivery_id = misc::delivery_create(
         conn,
@@ -468,13 +462,7 @@ pub fn delivery_receipt(
     actor: &str,
     as_pdf: bool,
 ) -> Result<DeliveryReceiptOutcome> {
-    crate::security::require_active_license(
-        conn,
-        vault,
-        "إصدار وصل التسليم",
-        actor,
-        None,
-    )?;
+    crate::security::require_active_license(conn, vault, "إصدار وصل التسليم", actor, None)?;
     let acte = require_acte(conn, depot_id)?;
     let delivery = require_delivery(conn, acte.id, delivery_id)?;
     let office = misc::get_office(conn)?;

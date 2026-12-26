@@ -119,21 +119,22 @@ pub fn normalize_device_id(device_id: &str) -> std::result::Result<String, Strin
     let clean = device_id.trim();
     if clean.to_ascii_uppercase().starts_with("MATN-") {
         return Err(
-            "رمز العرض المختصر (MATN-...) لا يكفي لتوقيع الترخيص؛ استخدم معرّف الجهاز الكامل"
-                .into(),
+            "رمز العرض المختصر (MATN-...) لا يكفي لتوقيع الترخيص؛ استخدم معرّف الجهاز الكامل".into(),
         );
     }
     let normalized = clean.to_ascii_lowercase();
     if !is_hex64(&normalized) {
-        return Err(
-            "معرّف الجهاز يجب أن يكون 64 محرفًا ست عشريًا (hex)".into(),
-        );
+        return Err("معرّف الجهاز يجب أن يكون 64 محرفًا ست عشريًا (hex)".into());
     }
     Ok(normalized)
 }
 
 pub fn format_device_code(device_id_hex: &str) -> String {
-    let clean = device_id_hex.chars().take(16).collect::<String>().to_ascii_uppercase();
+    let clean = device_id_hex
+        .chars()
+        .take(16)
+        .collect::<String>()
+        .to_ascii_uppercase();
     let chars = clean.as_bytes();
     if chars.len() < 16 {
         return "MATN-INVALID".to_string();
@@ -149,13 +150,21 @@ pub fn format_device_code(device_id_hex: &str) -> String {
 
 fn platform_name() -> &'static str {
     #[cfg(target_os = "windows")]
-    { "Windows" }
+    {
+        "Windows"
+    }
     #[cfg(target_os = "macos")]
-    { "Darwin" }
+    {
+        "Darwin"
+    }
     #[cfg(target_os = "linux")]
-    { "Linux" }
+    {
+        "Linux"
+    }
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-    { std::env::consts::OS }
+    {
+        std::env::consts::OS
+    }
 }
 
 fn output_text(command: &str, args: &[&str]) -> Option<String> {
@@ -192,9 +201,7 @@ fn read_raw_machine_source() -> String {
 
     #[cfg(target_os = "macos")]
     {
-        if let Some(output) =
-            output_text("ioreg", &["-rd1", "-c", "IOPlatformExpertDevice"])
-        {
+        if let Some(output) = output_text("ioreg", &["-rd1", "-c", "IOPlatformExpertDevice"]) {
             for line in output.lines() {
                 if line.contains("IOPlatformUUID") {
                     if let Some((_, raw)) = line.split_once('=') {
@@ -379,8 +386,8 @@ pub fn build_activation_request(
 }
 
 pub fn parse_activation_request(raw_content: &str) -> std::result::Result<JsonValue, String> {
-    let data = json::parse(raw_content)
-        .map_err(|_| "ملف طلب التفعيل ليس JSON صالحًا".to_string())?;
+    let data =
+        json::parse(raw_content).map_err(|_| "ملف طلب التفعيل ليس JSON صالحًا".to_string())?;
     if string_get(&data, "type") != Some(ACTIVATION_REQUEST_TYPE) {
         return Err("صيغة ملف طلب التفعيل غير معروفة".into());
     }
@@ -448,7 +455,10 @@ fn base_info(current_device_id: &str) -> JsonValue {
         ("licensed".into(), boolean(false)),
         ("status".into(), string("invalid")),
         ("device_id".into(), string(current_device_id)),
-        ("device_code".into(), string(format_device_code(current_device_id))),
+        (
+            "device_code".into(),
+            string(format_device_code(current_device_id)),
+        ),
         ("license_id".into(), string("")),
         ("office_name".into(), string("")),
         ("edition".into(), string("")),
@@ -533,7 +543,10 @@ pub fn verify_license_token(
     }
 
     let license_id = string_get(&payload, "license_id").unwrap_or("").to_string();
-    let edition = string_get(&payload, "edition").unwrap_or("").trim().to_ascii_lowercase();
+    let edition = string_get(&payload, "edition")
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
     if !edition.is_empty() && !LICENSE_EDITIONS.contains(&edition.as_str()) {
         return invalid_status(info, None, &format!("نوع الترخيص غير مدعوم: {edition}"));
     }
@@ -543,10 +556,18 @@ pub fn verify_license_token(
         .unwrap_or(1)
         .max(1);
     push_field(&mut info, "license_id", string(&license_id));
-    push_field(&mut info, "office_name", string(string_get(&payload, "office_name").unwrap_or("")));
+    push_field(
+        &mut info,
+        "office_name",
+        string(string_get(&payload, "office_name").unwrap_or("")),
+    );
     push_field(&mut info, "edition", string(edition));
     push_field(&mut info, "max_devices", number(max_devices));
-    push_field(&mut info, "issued_at", string(string_get(&payload, "issued_at").unwrap_or("")));
+    push_field(
+        &mut info,
+        "issued_at",
+        string(string_get(&payload, "issued_at").unwrap_or("")),
+    );
     push_field(
         &mut info,
         "expires_at",
@@ -568,7 +589,11 @@ pub fn verify_license_token(
         .trim()
         .to_ascii_lowercase();
     if target_device != current_device_id.to_ascii_lowercase() {
-        return invalid_status(info, Some("device_mismatch"), "الترخيص مربوط بجهاز مختلف عن هذا الجهاز");
+        return invalid_status(
+            info,
+            Some("device_mismatch"),
+            "الترخيص مربوط بجهاز مختلف عن هذا الجهاز",
+        );
     }
 
     if let Some(expires_at) = string_get(&payload, "expires_at").filter(|value| !value.is_empty()) {
@@ -678,8 +703,16 @@ fn replace_file(from: &Path, to: &Path) -> std::io::Result<()> {
     extern "system" {
         fn MoveFileExW(existing: *const u16, new: *const u16, flags: u32) -> i32;
     }
-    let from_w: Vec<u16> = from.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
-    let to_w: Vec<u16> = to.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let from_w: Vec<u16> = from
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let to_w: Vec<u16> = to
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
     let ok = unsafe {
         MoveFileExW(
             from_w.as_ptr(),
@@ -740,7 +773,11 @@ impl LicenseManager {
         let metadata = fs::metadata(&self.license_file).map_err(|error| error.to_string())?;
         if metadata.len() > 1024 * 1024 {
             return Ok(append_license_path(
-                invalid_status(base_info(&fingerprint.device_id), None, "ملف الترخيص يتجاوز الحجم الأقصى"),
+                invalid_status(
+                    base_info(&fingerprint.device_id),
+                    None,
+                    "ملف الترخيص يتجاوز الحجم الأقصى",
+                ),
                 &self.license_file,
             ));
         }
@@ -841,10 +878,8 @@ mod tests {
 
     #[test]
     fn canonical_json_sorts_nested_objects_and_keeps_utf8() {
-        let value = json::parse(
-            r#"{"z":1,"a":{"ث":2,"b":"مَتْن"},"items":[{"y":true,"x":null}]}"#,
-        )
-        .unwrap();
+        let value =
+            json::parse(r#"{"z":1,"a":{"ث":2,"b":"مَتْن"},"items":[{"y":true,"x":null}]}"#).unwrap();
         assert_eq!(
             canonical_json(&value).unwrap(),
             r#"{"a":{"b":"مَتْن","ث":2},"items":[{"x":null,"y":true}],"z":1}"#
@@ -896,7 +931,10 @@ mod tests {
             &BTreeSet::new(),
             false,
         );
-        assert_eq!(object_get(&status, "licensed").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(
+            object_get(&status, "licensed").and_then(JsonValue::as_bool),
+            Some(true)
+        );
         assert_eq!(string_get(&status, "status"), Some("active"));
 
         let wrong_device = verify_license_token(
@@ -912,13 +950,8 @@ mod tests {
 
     #[test]
     fn activation_request_integrity_is_checked() {
-        let request = build_activation_request(
-            "مكتب اختبار",
-            "0.1.0",
-            Some("test-seed"),
-            false,
-        )
-        .unwrap();
+        let request =
+            build_activation_request("مكتب اختبار", "0.1.0", Some("test-seed"), false).unwrap();
         let raw = json::stringify(&request);
         assert!(parse_activation_request(&raw).is_ok());
 
@@ -929,13 +962,9 @@ mod tests {
 
     #[test]
     fn legacy_activation_fields_are_verified_then_removed() {
-        let mut request = build_activation_request(
-            "مكتب اختبار",
-            "0.1.0",
-            Some("legacy-request-seed"),
-            false,
-        )
-        .unwrap();
+        let mut request =
+            build_activation_request("مكتب اختبار", "0.1.0", Some("legacy-request-seed"), false)
+                .unwrap();
         push_field(&mut request, "channel", string("legacy"));
         push_field(&mut request, "edition_requested", string("trial"));
         let digest = digest_hex(&request).unwrap();
@@ -998,19 +1027,15 @@ mod tests {
             .deactivate(Some(&public_key), Some("license-manager-test"))
             .unwrap();
         let receipt = object_get(&deactivated, "transfer_receipt").unwrap();
-        assert_eq!(
-            string_get(receipt, "license_id"),
-            Some("TRANSFER-TEST-01")
-        );
+        assert_eq!(string_get(receipt, "license_id"), Some("TRANSFER-TEST-01"));
         assert!(!manager.license_file().exists());
         assert!(manager.transferred_file.is_file());
 
-        let reactivation = manager.activate(
-            &raw,
-            Some(&public_key),
-            Some("license-manager-test"),
+        let reactivation = manager.activate(&raw, Some(&public_key), Some("license-manager-test"));
+        assert!(
+            reactivation.is_err(),
+            "transferred licences cannot be reactivated"
         );
-        assert!(reactivation.is_err(), "transferred licences cannot be reactivated");
         let _ = fs::remove_dir_all(&root);
     }
 

@@ -17,8 +17,7 @@
 
 use matn_domain::lifecycle::Actor;
 use matn_storage::audit::{
-    append_with_keyring as audit_append_with_keyring,
-    append_with_vault as audit_append_with_vault,
+    append_with_keyring as audit_append_with_keyring, append_with_vault as audit_append_with_vault,
     entries as audit_entries_raw, verify_chain as audit_verify_chain,
 };
 use matn_storage::classify::{NO_PII_TABLES, PII_COLUMNS};
@@ -1397,11 +1396,7 @@ fn add_license_policy_fields(mut info: JsonValue) -> JsonValue {
 }
 
 fn matn_services_licensing_enforced() -> bool {
-    crate::licensing::licensing_enforced(
-        LICENSING_ENFORCEMENT_PAUSED,
-        FROZEN_BUILD,
-        None,
-    )
+    crate::licensing::licensing_enforced(LICENSING_ENFORCEMENT_PAUSED, FROZEN_BUILD, None)
 }
 
 pub fn license_status(
@@ -1409,9 +1404,7 @@ pub fn license_status(
     public_key_b64: Option<&str>,
 ) -> Result<JsonValue> {
     let manager = crate::licensing::LicenseManager::new(data_dir, FROZEN_BUILD);
-    let status = manager
-        .status(public_key_b64, None)
-        .map_err(msg)?;
+    let status = manager.status(public_key_b64, None).map_err(msg)?;
     Ok(add_license_policy_fields(status))
 }
 
@@ -1506,9 +1499,7 @@ pub fn deactivate_license(
     actor: &str,
 ) -> Result<JsonValue> {
     let manager = crate::licensing::LicenseManager::new(data_dir, FROZEN_BUILD);
-    let outcome = manager
-        .deactivate(public_key_b64, None)
-        .map_err(msg)?;
+    let outcome = manager.deactivate(public_key_b64, None).map_err(msg)?;
     let receipt = outcome.get("transfer_receipt");
     if !locked(conn, keyring)? {
         audit(
@@ -1545,13 +1536,8 @@ pub fn activation_request(conn: &Connection, office_name: &str) -> Result<JsonVa
     } else {
         office.name_fr.clone()
     };
-    crate::licensing::build_activation_request(
-        &name,
-        env!("CARGO_PKG_VERSION"),
-        None,
-        FROZEN_BUILD,
-    )
-    .map_err(msg)
+    crate::licensing::build_activation_request(&name, env!("CARGO_PKG_VERSION"), None, FROZEN_BUILD)
+        .map_err(msg)
 }
 
 // ---------------------------------------------------------------------------
@@ -1979,14 +1965,8 @@ mod tests {
         let conn = matn_storage::open_memory().unwrap();
         let root = tempdir("license-paused");
         let vault = Vault::plain(&root).unwrap();
-        let gate = require_active_license(
-            &conn,
-            &vault,
-            "تصدير الوثائق الرسمية",
-            "local",
-            None,
-        )
-        .unwrap();
+        let gate =
+            require_active_license(&conn, &vault, "تصدير الوثائق الرسمية", "local", None).unwrap();
         assert_eq!(
             gate.get("enforced").and_then(JsonValue::as_bool),
             Some(false)
@@ -2019,12 +1999,7 @@ mod tests {
     #[test]
     fn auto_vault_pending_state_fails_closed_on_startup() {
         let conn = matn_storage::open_memory().unwrap();
-        setting_set(
-            &conn,
-            AUTO_VAULT_ID,
-            "0123456789abcdef0123456789abcdef",
-        )
-        .unwrap();
+        setting_set(&conn, AUTO_VAULT_ID, "0123456789abcdef0123456789abcdef").unwrap();
         setting_set(&conn, AUTO_VAULT_STATE, "pending").unwrap();
         let mut keyring = Keyring::new();
 
