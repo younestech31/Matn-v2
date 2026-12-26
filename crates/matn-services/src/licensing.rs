@@ -662,8 +662,8 @@ fn read_transfer_history(path: &Path) -> std::result::Result<Vec<JsonValue>, Str
         let license_id = string_get(receipt, "license_id")
             .filter(|value| !value.trim().is_empty())
             .ok_or("سجل نقل التراخيص يحتوي إيصالًا بلا معرّف ترخيص")?;
-        let stored_digest = string_get(receipt, "receipt_sha256")
-            .ok_or("إيصال نقل الترخيص يفتقد بصمة السلامة")?;
+        let stored_digest =
+            string_get(receipt, "receipt_sha256").ok_or("إيصال نقل الترخيص يفتقد بصمة السلامة")?;
         if !is_hex64(stored_digest) {
             return Err("بصمة إيصال نقل الترخيص غير صالحة".into());
         }
@@ -915,7 +915,9 @@ mod tests {
             resolve_public_key(Some(DEFAULT_PUBLIC_KEY_B64), true).unwrap(),
             DEFAULT_PUBLIC_KEY_B64
         );
-        assert!(resolve_public_key(Some("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="), true).is_err());
+        assert!(
+            resolve_public_key(Some("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="), true).is_err()
+        );
         assert!(licensing_enforced(false, true, None));
         assert!(!licensing_enforced(true, true, None));
         assert!(!licensing_enforced(false, false, Some(false)));
@@ -1112,10 +1114,8 @@ mod tests {
             ("deactivated_at".into(), string("2026-01-01T00:00:00Z")),
             ("receipt_sha256".into(), string("0".repeat(64))),
         ]);
-        let root = std::env::temp_dir().join(format!(
-            "matn-license-transfer-hash-{}",
-            std::process::id()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("matn-license-transfer-hash-{}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
         let path = root.join(TRANSFERRED_FILENAME);
         fs::write(&path, json::stringify(&JsonValue::Array(vec![receipt]))).unwrap();
