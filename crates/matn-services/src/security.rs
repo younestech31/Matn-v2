@@ -49,7 +49,7 @@ fn msg(text: impl Into<String>) -> StorageError {
 pub const PASSWORD_ITERATIONS: u32 = 240_000;
 
 /// Build flag: the shipped office build is frozen (single-user).
-pub const FROZEN_BUILD: bool = false;
+pub const FROZEN_BUILD: bool = cfg!(feature = "frozen");
 
 /// Mirrors `licensing.LICENSING_ENFORCEMENT_PAUSED` in the reference
 /// build (licensing enforcement temporarily paused for trial).
