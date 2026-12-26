@@ -300,10 +300,10 @@ mod tests {
     use super::*;
     use crate::open_memory;
 
-    fn sample_acte(num: i64, year: i64, bis: i64) -> ActeRow {
+    fn sample_acte(num: i64, year: i64, bis: i64, depot_id: i64) -> ActeRow {
         ActeRow {
             id: 0,
-            depot_id: Some(1),
+            depot_id: Some(depot_id),
             num,
             year,
             act_date: "2026-03-04".into(),
@@ -336,8 +336,17 @@ mod tests {
         .unwrap();
         assert_eq!(next_num(&conn, 2026, false).unwrap(), 1);
 
-        let a1 = create(&conn, &sample_acte(1, 2026, 0)).unwrap();
-        let mut a2 = sample_acte(2, 2026, 0);
+        for id in [2_i64, 3_i64] {
+            conn.execute(
+                "INSERT INTO depot(id, ref_no, year, received_at, party1, party2, state, created_at, is_approved) \
+                 VALUES(?1, ?1, 2026, '2026-03-01', '', '', 'APPROVED', '2026-03-01T00:00:00Z', 1)",
+                rusqlite::params![id],
+            )
+            .unwrap();
+        }
+
+        let a1 = create(&conn, &sample_acte(1, 2026, 0, 1)).unwrap();
+        let mut a2 = sample_acte(2, 2026, 0, 2);
         a2.chain_hash = "abc123".into();
         a2.chain_seq = 5;
         let a2_id = create(&conn, &a2).unwrap();
@@ -357,7 +366,7 @@ mod tests {
         assert_eq!(get(&conn, a1).unwrap().unwrap().state, "EXPORTED");
 
         // bis variant coexists with the base number.
-        create(&conn, &sample_acte(2, 2026, 1)).unwrap();
+        create(&conn, &sample_acte(3, 2026, 1, 3)).unwrap();
         assert!(exists_repertoire(&conn, 2026, 2, 1).unwrap());
     }
 
@@ -391,12 +400,12 @@ mod tests {
 
         conn.execute(
             "INSERT INTO integration_ref(acte_id, kind, ref_no, office_name, note, created_at) \
-             VALUES(1, 'tax', 'T-9', 'الضرائب', '', '2026-04-02')",
+             VALUES(1, 'registration', 'R-9', 'مصلحة التسجيل', '', '2026-04-02')",
             [],
         )
         .unwrap();
         assert_eq!(
-            integrations_for_acte(&conn, 1, Some("tax")).unwrap().len(),
+            integrations_for_acte(&conn, 1, Some("registration")).unwrap().len(),
             1
         );
         assert_eq!(
