@@ -29,7 +29,8 @@ use matn_storage::audit::{
 };
 use matn_storage::classify::{NO_PII_TABLES, PII_COLUMNS};
 use matn_storage::crypto::{
-    b64_decode, b64_encode, derive_key, is_sealed, random_bytes, scheme_name, Keyring,
+    b64_decode, b64_encode, derive_key, is_sealed, is_sealed_text, random_bytes, scheme_name,
+    Keyring,
 };
 use matn_storage::error::{Result, StorageError};
 use matn_storage::json::JsonValue;
@@ -471,7 +472,7 @@ fn encrypt_table_values(
         for (id, values) in &collected {
             for (idx, value) in values.iter().enumerate() {
                 if let rusqlite::types::Value::Text(text) = value {
-                    if !text.is_empty() && !is_sealed(text.as_bytes()) {
+                    if !text.is_empty() && !is_sealed_text(text) {
                         let column = present[idx];
                         let encrypted = keyring.encrypt_text(text, &format!("{table}.{column}"))?;
                         conn.execute(
@@ -524,7 +525,7 @@ fn reseal_audit_chain(conn: &Connection, keyring: &Keyring) -> Result<usize> {
         let mut sealed = 0usize;
         for (id, at, actor, action, entity, entity_id, detail, req_ref) in &collected {
             let plain = detail.clone().unwrap_or_default();
-            let stored = if !plain.is_empty() && !is_sealed(plain.as_bytes()) {
+            let stored = if !plain.is_empty() && !is_sealed_text(&plain) {
                 sealed += 1;
                 keyring.encrypt_text(&plain, "audit_log.detail")?
             } else {
@@ -652,7 +653,7 @@ pub fn pii_inventory(conn: &Connection) -> Result<PiiInventory> {
             for (idx, value) in values.iter().enumerate() {
                 checked += 1;
                 if let rusqlite::types::Value::Text(text) = value {
-                    if !text.is_empty() && !is_sealed(text.as_bytes()) {
+                    if !text.is_empty() && !is_sealed_text(text) {
                         locations_all.push(format!("{table}.{}#{id}", present[idx]));
                     }
                 }
