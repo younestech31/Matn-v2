@@ -1,9 +1,36 @@
-# matn-desktop (Phase 2 — not yet built)
+# تطبيق مَتْن المكتبي — مضيف WordCraft
 
-Planned egui/eframe/wgpu shell for مَتْن: six contract-first tabs
-(`crates/matn-workspace`), contract-outline side pane, and the editor
-canvas salvaged selectively from WordCraft's `ui-egui` over the vendored
-engine `Session`. This directory is excluded from the Phase-0 workspace
-on purpose: it gets its own crate (and the WordCraft core via
-`vendor/wordcraft`, edition 2024 / Rust 1.95) in Phase 2.
-See `docs/EXTRACTION-STUDY-AR.md` §6 and §8.
+هذه الحزمة هي نقطة تشغيل تطبيق مَتْن، وليست محررًا جديدًا.
+
+## ما تم توصيله في هذه المرحلة
+
+- هدف Cargo باسم الحزمة `matn-desktop` والملف التنفيذي `matn`.
+- يستخدم هدف التطبيق ملف الدخول الأصلي لـ WordCraft مباشرة من
+  `vendor/wordcraft/apps/wordcraft/src/main.rs`؛ لا توجد نسخة ثانية من
+  منطق تشغيل النوافذ أو الحوارات أو الطباعة.
+- يعتمد على `wordcraft-ui-egui::WordApp` و`wordcraft-engine::Session`
+  وبقية حزم WordCraft الأصلية. تبقى اللوحة والشريط والحوارات وIME والحافظة
+  ومسار DOCX ملكًا لـ WordCraft.
+- هوية نظام التشغيل ومجلد إعدادات مَتْن منفصلان عن WordCraft. يمكن تحديد
+  المجلد صراحةً بمتغير البيئة `MATN_PROFILE_DIR` (يجب أن يكون مطلقًا).
+- لا يستخدم مُحدّث WordCraft ولا يسجل نفسه تطبيقًا افتراضيًا لملفات Word.
+- يفرض البناء Rust 1.95 / Edition 2024 مثل WordCraft المورّد.
+
+## البناء
+
+من جذر المستودع:
+
+```bash
+cargo check --manifest-path apps/matn-desktop/Cargo.toml
+cargo run --manifest-path apps/matn-desktop/Cargo.toml -- --version
+```
+
+## ما لم يُدمج بعد
+
+هذه شريحة تشغيل للمحرر الأصلي فقط. لم تُربط بعد أوامر `matn.*` بخدمات
+مَتْن، ولم تُضف بعد لوحة خصائص مَتْن أو دورة حياة العقد إلى واجهة WordCraft.
+يجب أن يأتي ربط الخدمات عبر مضيف أوامر تطبيقي صريح، لا عبر متغيرات عامة
+ولا بإدخال SQLite داخل `wordcraft-engine`.
+
+لا تعتبر هذه المرحلة تسليمًا لعقد رسمي؛ بوابات DOCX وMicrosoft Word والعربية
+والترقيم والتجميد والخزنة تبقى مفتوحة كما في وثيقة الجاهزية.

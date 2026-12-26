@@ -55,6 +55,55 @@ use wordcraft_engine::Session;
 // PLAN: assumed `wordcraft_ui_egui::prefs` is `pub mod prefs` (sh.A12, shell-w13); app-hub's list names the module without its visibility.
 use wordcraft_ui_egui::{Services, WordApp, prefs::Prefs};
 
+fn desktop_app_info() -> craft::host::AppInfo {
+    if cfg!(feature = "matn") {
+        craft::host::AppInfo { id: "dz.matn.desktop", name: "مَتْن", version: env!("CARGO_PKG_VERSION") }
+    } else {
+        wordcraft_ui_egui::APP
+    }
+}
+
+fn desktop_app_id() -> &'static str {
+    if cfg!(feature = "matn") { "dz.matn.desktop" } else { wordcraft_ui_egui::os_window::app_id() }
+}
+
+fn desktop_app_name() -> &'static str {
+    if cfg!(feature = "matn") { "مَتْن" } else { wordcraft_ui_egui::os_window::name_for(wordcraft_ui_egui::os_window::identity()) }
+}
+
+fn desktop_log_name() -> &'static str {
+    if cfg!(feature = "matn") { "matn" } else { "wordcraft" }
+}
+
+#[cfg(feature = "matn")]
+fn matn_settings_dir() -> Result<PathBuf, String> {
+    if let Some(value) = std::env::var_os("MATN_PROFILE_DIR").filter(|value| !value.is_empty()) {
+        let path = PathBuf::from(value);
+        return if path.is_absolute() { Ok(path) } else { Err("MATN_PROFILE_DIR must be an absolute path".into()) };
+    }
+
+    #[cfg(target_os = "macos")]
+    let path = std::env::var_os("HOME")
+        .map(|home| PathBuf::from(home).join("Library/Application Support/Matn"))
+        .ok_or_else(|| "HOME is unavailable; cannot locate Matn settings".to_string())?;
+
+    #[cfg(target_os = "windows")]
+    let path = std::env::var_os("APPDATA")
+        .map(|appdata| PathBuf::from(appdata).join("Matn"))
+        .or_else(|| std::env::var_os("USERPROFILE").map(|home| PathBuf::from(home).join("AppData/Roaming/Matn")))
+        .ok_or_else(|| "APPDATA and USERPROFILE are unavailable; cannot locate Matn settings".to_string())?;
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let path = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|base| base.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
+        .map(|base| base.join("matn"))
+        .ok_or_else(|| "XDG_CONFIG_HOME and HOME are unavailable; cannot locate Matn settings".to_string())?;
+
+    if path.is_absolute() { Ok(path) } else { Err("the Matn settings path must be absolute".into()) }
+}
+
 /// The app, the file dialogs it asked for, what the OS asked of it, the settings it flushes at
 /// exit, the print spool it waits for at exit and the control server it stops at exit.
 struct App {
@@ -394,7 +443,7 @@ fn services(spool: Spool, intake: FileIntake, nightly: bool) -> Services {
     // Nightly never claims the stable app's file associations: the button would rewrite the same
     // OS registration the stable WordCraft owns.
     #[cfg(any(unix, windows))]
-    let make_default_app = (!cfg!(target_os = "macos") && !nightly)
+    let make_default_app = (!cfg!(target_os = "macos") && !nightly && !cfg!(feature = "matn"))
         .then(|| -> MakeDefault { Box::new(|| craft::platform::default_app::make_default(&default_apps::identity())) });
     #[cfg(not(any(unix, windows)))]
     let make_default_app: Option<MakeDefault> = None;
@@ -626,6 +675,17 @@ fn prepare_launch() -> Option<Vec<std::ffi::OsString>> {
         report_launch_profile_error(&error);
         std::process::exit(2);
     }
+    #[cfg(feature = "matn")]
+    if launch_profile::current().root().is_none() {
+        let root = matn_settings_dir().unwrap_or_else(|error| {
+            report_launch_profile_error(&error);
+            std::process::exit(2)
+        });
+        if let Err(error) = wordcraft_control_key::use_settings_dir(root) {
+            report_launch_profile_error(&error);
+            std::process::exit(2);
+        }
+    }
     Some(launch_profile::passthrough_args(early.passthrough_args, had_separator))
 }
 
@@ -684,7 +744,8 @@ fn main() -> eframe::Result {
     // Windows: the update helper is a copy of this program started with `--finish-update`.
     // A Nightly never updates itself: the Launcher owns its updates.
     #[cfg(windows)]
-    if !launch_profile::current().is_nightly()
+    if !cfg!(feature = "matn")
+        && !launch_profile::current().is_nightly()
         && let Some(result) = craft::update::self_update::finish(&wordcraft_ui_egui::UPDATE_APP, &arguments)
     {
         std::process::exit(i32::from(result.is_err()));
@@ -703,8 +764,8 @@ fn main() -> eframe::Result {
     wordcraft_engine::malloc_tuning::apply();
     // First, so the panic hook (set once, by this call; the later one only gives it the crash-log
     // folder) and every start-up warning are recorded.
-    let logger = logs::install(LogNames::new("wordcraft"));
-    crash::install("WordCraft", env!("CARGO_PKG_VERSION"), None);
+    let logger = logs::install(LogNames::new(desktop_log_name()));
+    crash::install(desktop_app_name(), env!("CARGO_PKG_VERSION"), None);
     #[cfg(target_os = "linux")]
     if let Some(e) = start_over_failed {
         log::error!("couldn't start again without another program's AppImage variables, so the self-update is off in this window: {e}");
@@ -807,7 +868,7 @@ fn main() -> eframe::Result {
         match settings_dir.as_ref().filter(|_| prefs::enabled()).map(|d| d.join("logs")) {
             Some(dir) => match logger.attach_dir(&dir) {
                 Ok(path) => {
-                    crash::install("WordCraft", env!("CARGO_PKG_VERSION"), Some(dir));
+                    crash::install(desktop_app_name(), env!("CARGO_PKG_VERSION"), Some(dir));
                     log::info!("WordCraft {} ({}), log file {}", env!("CARGO_PKG_VERSION"), build_sha(), path.display());
                 }
                 // Standard error only by now (`attach_dir` gave up on the file).
@@ -818,13 +879,17 @@ fn main() -> eframe::Result {
     }
     // A Nightly window always carries its own id; a stable one keeps the Flatpak sandbox's id
     // when it runs inside one (so docks match the flatpak's desktop file).
-    let app_id = match launch_profile::current().root() {
-        Some(_) => wordcraft_ui_egui::os_window::app_id().to_string(),
-        None => std::env::var("FLATPAK_ID").ok().filter(|id| !id.is_empty()).unwrap_or_else(|| wordcraft_ui_egui::os_window::APP_ID.to_string()),
+    let app_id = if cfg!(feature = "matn") {
+        desktop_app_id().to_string()
+    } else {
+        match launch_profile::current().root() {
+            Some(_) => wordcraft_ui_egui::os_window::app_id().to_string(),
+            None => std::env::var("FLATPAK_ID").ok().filter(|id| !id.is_empty()).unwrap_or_else(|| wordcraft_ui_egui::os_window::APP_ID.to_string()),
+        }
     };
     let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title(wordcraft_ui_egui::os_window::name_for(wordcraft_ui_egui::os_window::identity()))
+            .with_title(desktop_app_name())
             .with_app_id(app_id)
             .with_inner_size([1440.0, 920.0])
             .with_min_inner_size(wordcraft_ui_egui::window_geometry::MIN_SIZE)
@@ -936,7 +1001,7 @@ fn main() -> eframe::Result {
         let lang = wordcraft_ui_egui::i18n::Lang::from_pref(&settings.lock().get().language);
         let (file_service, panels) = FileService::new(Wake::new(wake.clone()));
         let host = Arc::new(
-            Host::builder(wordcraft_ui_egui::APP)
+            Host::builder(desktop_app_info())
                 .i18n(wordcraft_ui_egui::i18n::catalogs())
                 .files(Arc::new(file_service))
                 .settings(Arc::new(settings.clone()))
@@ -945,7 +1010,7 @@ fn main() -> eframe::Result {
         );
         let shell = ShellInfo::current().backend(if x11 { Backend::X11 } else { Backend::from_env() });
         let mut spec = InstallSpec::new(shell, Arc::new(SystemWindows))
-            .app_id(wordcraft_ui_egui::os_window::app_id())
+            .app_id(desktop_app_id())
             .system(SystemReader::start(wake))
             .clipboard(Clipboard::new(SystemClipboard::new().decoder(decode_png)))
             .placement(placement);
@@ -994,6 +1059,9 @@ fn main() -> eframe::Result {
         if nightly {
             // The Launcher installs Nightly; Help › Check for Updates says so instead.
             app.use_launcher_updates();
+        } else if cfg!(feature = "matn") {
+            // Matn has no updater yet; never run WordCraft's updater for this binary.
+            app.disable_self_update();
         } else {
             app.set_startup_update_check(true);
             // After the preferences, so the reason it gives is in the interface language.
@@ -1296,7 +1364,7 @@ mod smoke {
             let (settings, _) = prefs::open(false, &mut Store::in_memory());
             let lang = wordcraft_ui_egui::i18n::Lang::from_pref(&settings.lock().get().language);
             let host = Arc::new(
-                Host::builder(wordcraft_ui_egui::APP)
+                Host::builder(desktop_app_info())
                     .i18n(wordcraft_ui_egui::i18n::catalogs())
                     .files(Arc::new(files))
                     .settings(Arc::new(settings.clone()))
