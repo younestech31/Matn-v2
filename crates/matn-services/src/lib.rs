@@ -20,6 +20,7 @@ pub mod numbering;
 pub mod office_templates;
 pub mod post_acte;
 pub mod rendering;
+pub mod licensing;
 pub mod security;
 
 pub use docx_engine::{
@@ -59,6 +60,8 @@ pub use draft::{
 pub use backup::{
     backup, restore_backup, system_info, BackupOutcome, RestoreOutcome, SystemInfo, COUNTED_TABLES,
 };
+
+pub use licensing::{build_activation_request, parse_activation_request, LicenseManager, MachineFingerprint};
 
 pub use security::{
     ack_auto_recovery, activate_license, activation_request, audit_trail, auto_recovery_code, can,
