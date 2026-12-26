@@ -927,6 +927,93 @@ mod tests {
     }
 
     #[test]
+    fn legacy_activation_fields_are_verified_then_removed() {
+        let mut request = build_activation_request(
+            "مكتب اختبار",
+            "0.1.0",
+            Some("legacy-request-seed"),
+            false,
+        )
+        .unwrap();
+        push_field(&mut request, "channel", string("legacy"));
+        push_field(&mut request, "edition_requested", string("trial"));
+        let digest = digest_hex(&request).unwrap();
+        push_field(&mut request, "request_sha256", string(digest));
+
+        let normalized = parse_activation_request(&json::stringify(&request)).unwrap();
+        assert!(object_get(&normalized, "channel").is_none());
+        assert!(object_get(&normalized, "edition_requested").is_none());
+        assert!(object_get(&normalized, "request_sha256").is_some());
+    }
+
+    #[test]
+    fn manager_activates_deactivates_and_blocks_transferred_license() {
+        let seed = [11u8; 32];
+        let pair = Ed25519KeyPair::from_seed_unchecked(&seed).unwrap();
+        let public_key = b64_encode(pair.public_key().as_ref());
+        let fingerprint = machine_fingerprint(Some("license-manager-test"), false);
+
+        let payload = JsonValue::Object(vec![
+            ("v".into(), number(1)),
+            ("license_id".into(), string("TRANSFER-TEST-01")),
+            ("office_name".into(), string("مكتب اختبار")),
+            ("device_id".into(), string(&fingerprint.device_id)),
+            ("max_devices".into(), number(1)),
+            ("edition".into(), string("trial")),
+            ("issued_at".into(), string("2026-01-01T00:00:00Z")),
+            ("expires_at".into(), JsonValue::Null),
+        ]);
+        let message = canonical_json(&payload).unwrap();
+        let envelope = JsonValue::Object(vec![
+            ("alg".into(), string("ed25519")),
+            ("payload".into(), payload),
+            (
+                "signature_b64".into(),
+                string(b64_encode(pair.sign(message.as_bytes()).as_ref())),
+            ),
+        ]);
+        let raw = json::stringify(&envelope);
+
+        let root = std::env::temp_dir().join(format!(
+            "matn-license-manager-test-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let manager = LicenseManager::with_license_dir(&root, false);
+
+        let activated = manager
+            .activate(&raw, Some(&public_key), Some("license-manager-test"))
+            .unwrap();
+        assert_eq!(
+            object_get(&activated, "licensed").and_then(JsonValue::as_bool),
+            Some(true)
+        );
+        assert!(manager.license_file().is_file());
+
+        let deactivated = manager
+            .deactivate(Some(&public_key), Some("license-manager-test"))
+            .unwrap();
+        let receipt = object_get(&deactivated, "transfer_receipt").unwrap();
+        assert_eq!(
+            string_get(receipt, "license_id"),
+            Some("TRANSFER-TEST-01")
+        );
+        assert!(!manager.license_file().exists());
+        assert!(manager.transferred_file.is_file());
+
+        let reactivation = manager.activate(
+            &raw,
+            Some(&public_key),
+            Some("license-manager-test"),
+        );
+        assert!(reactivation.is_err(), "transferred licences cannot be reactivated");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn office_data_license_directory_is_a_sibling_not_a_child() {
         let dir = PathBuf::from("/tmp/Matn/OfficeData/office-1");
         let license = resolve_license_dir(&dir, true);
