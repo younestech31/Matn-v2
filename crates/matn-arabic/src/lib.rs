@@ -132,7 +132,7 @@ pub fn parse_decimal(value: &str) -> Result<DecimalParts> {
             && parts[0].len() <= 3
             && parts[1..].iter().all(|p| p.len() == 3 && all_digits(p))
         {
-            (parts[1..].concat(), String::new())
+            (parts.concat(), String::new())
         } else {
             return err("فواصل الرقم غير صالحة");
         }
