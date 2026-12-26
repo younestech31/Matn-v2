@@ -405,7 +405,9 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            integrations_for_acte(&conn, 1, Some("registration")).unwrap().len(),
+            integrations_for_acte(&conn, 1, Some("registration"))
+                .unwrap()
+                .len(),
             1
         );
         assert_eq!(

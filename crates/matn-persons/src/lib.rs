@@ -190,7 +190,9 @@ impl Person {
             let capital_words =
                 matn_arabic::amount_to_words(&python_float_str(self.capital)).unwrap_or_default();
             let capital_number = format_money_2dp(self.capital);
-            let capital_number = capital_number.strip_suffix(".00").unwrap_or(&capital_number);
+            let capital_number = capital_number
+                .strip_suffix(".00")
+                .unwrap_or(&capital_number);
             let capital_tag = format!("{capital_words} ({capital_number} دج)");
             put(&mut out, "الشكل", &self.legal_form);
             put(&mut out, "الشكل_مختصر", &self.legal_form);
