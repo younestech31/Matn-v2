@@ -18,6 +18,7 @@ pub const LICENSE_FILENAME: &str = "license.dat";
 pub const TRANSFERRED_FILENAME: &str = "transferred.json";
 pub const FORMAT_VERSION: i64 = 1;
 pub const ACTIVATION_REQUEST_TYPE: &str = "matn-activation-request";
+pub const DEFAULT_APP_VERSION: &str = "0.3.0";
 pub const LICENSE_EDITIONS: [&str; 3] = ["qa", "trial", "commercial"];
 pub const DEFAULT_PUBLIC_KEY_B64: &str = "pnKppEYX8lWEG+rSsaG91n3JF/6ME3ghhrrqfqGUpPE=";
 
@@ -370,7 +371,7 @@ pub fn build_activation_request(
         (
             "app_version".into(),
             string(if app_version.trim().is_empty() {
-                env!("CARGO_PKG_VERSION")
+                DEFAULT_APP_VERSION
             } else {
                 app_version.trim()
             }),
@@ -1014,7 +1015,11 @@ mod tests {
                 .unwrap();
         push_field(&mut request, "channel", string("legacy"));
         push_field(&mut request, "edition_requested", string("trial"));
-        let digest = digest_hex(&request).unwrap();
+        let mut unsigned = request.clone();
+        if let JsonValue::Object(pairs) = &mut unsigned {
+            pairs.retain(|(key, _)| key != "request_sha256");
+        }
+        let digest = digest_hex(&unsigned).unwrap();
         push_field(&mut request, "request_sha256", string(digest));
 
         let normalized = parse_activation_request(&json::stringify(&request)).unwrap();
